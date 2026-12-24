@@ -20,7 +20,7 @@ pub fn write_config(text: &str) -> PathBuf {
 
 /// The program with an empty environment, so proxies or real credentials of the developer are never used.
 pub fn command() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_uptime-watch"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_beacon-uptime"));
     command.env_clear();
     command
 }

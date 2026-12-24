@@ -1,4 +1,4 @@
-# uptime-watch
+# beacon-uptime
 
 Siteleri düzenli aralıklarla yoklar, durumlarını terminalde tablo olarak gösterir. Bir site art arda N kez başarısız olunca Telegram'a bir kez "düştü", yeniden yanıt verince bir kez "düzeldi" bildirimi gönderir.
 
@@ -14,7 +14,7 @@ cp sites.example.toml sites.toml
 `sites.toml` içindeki siteleri düzenledikten sonra, Telegram ayarı olmadan tek seferlik kontrol yapabilirsiniz:
 
 ```sh
-./target/release/uptime-watch --once sites.toml
+./target/release/beacon-uptime --once sites.toml
 ```
 
 Sürekli izleme için bot bilgileri ortam değişkenlerinden okunur. Token'ı BotFather'dan alabilirsiniz:
@@ -22,7 +22,7 @@ Sürekli izleme için bot bilgileri ortam değişkenlerinden okunur. Token'ı Bo
 ```sh
 export TELEGRAM_BOT_TOKEN="..."
 export TELEGRAM_CHAT_ID="..."
-./target/release/uptime-watch sites.toml
+./target/release/beacon-uptime sites.toml
 ```
 
 Yerel sahte sunucularla yapılan bir denemeden kısaltılmış çıktı:

@@ -9,7 +9,7 @@ mod tests;
 pub const USAGE: &str = "\
 Polls the sites in a TOML file and reports outages to Telegram.
 
-Usage: uptime-watch [--once] <CONFIG.toml>
+Usage: beacon-uptime [--once] <CONFIG.toml>
 
 Options:
       --once     Check every site once, print the table and exit (sends no notification)

@@ -32,7 +32,7 @@ fn main() -> ExitCode {
 fn run() -> Result<ExitCode, String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => output::print(cli::USAGE)?,
-        Command::Version => output::print(concat!("uptime-watch ", env!("CARGO_PKG_VERSION"), "\n"))?,
+        Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,
         Command::Watch(path) => {
             let config = Config::load(&path)?;
             let credentials = Credentials::from_env()?;

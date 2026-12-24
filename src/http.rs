@@ -19,7 +19,7 @@ pub fn new_agent(timeout: Duration) -> Agent {
         .max_redirects(0)
         // A reused connection could hide that the server no longer accepts new ones.
         .max_idle_connections(0)
-        .user_agent(concat!("uptime-watch/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("beacon-uptime/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }

@@ -100,7 +100,7 @@ fn syntax_errors_name_the_line_without_quoting_it() {
 
 #[test]
 fn oversized_file_is_rejected() {
-    let path = std::env::temp_dir().join(format!("uptime-watch-oversized-{}.toml", std::process::id()));
+    let path = std::env::temp_dir().join(format!("beacon-uptime-oversized-{}.toml", std::process::id()));
     std::fs::write(&path, "#".repeat(MAX_FILE_BYTES as usize + 1)).unwrap();
     let error = Config::load(&path).unwrap_err();
     std::fs::remove_file(&path).unwrap();
