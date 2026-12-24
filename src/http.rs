@@ -9,6 +9,7 @@ use ureq::{Agent, Error};
 mod tests;
 
 const TLS_FAILURE: &str = "TLS handshake failed, the certificate may be invalid";
+const CLOSED_BY_SERVER: &str = "the server closed the connection before answering";
 const HOST_NOT_FOUND: &str = "host not found";
 
 /// The timeout covers the whole exchange, from the DNS lookup to the response headers.
@@ -46,6 +47,10 @@ fn describe_io_error(error: &io::Error) -> String {
         ErrorKind::InvalidData => TLS_FAILURE.into(),
         // The standard library has no stable kind for a failed DNS lookup, only this text.
         _ if error.to_string().starts_with("failed to lookup address") => HOST_NOT_FOUND.into(),
+        ErrorKind::UnexpectedEof
+        | ErrorKind::ConnectionReset
+        | ErrorKind::ConnectionAborted
+        | ErrorKind::BrokenPipe => CLOSED_BY_SERVER.into(),
         kind => kind.to_string(),
     }
 }

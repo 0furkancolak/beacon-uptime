@@ -57,7 +57,7 @@ fn an_outage_is_notified_once_and_so_is_the_recovery() {
     assert_eq!(telegram.request_count(), 1);
 
     site.set_reply(Reply::Status(200));
-    wait_for_requests(&telegram, 2);
+    program.wait_for_output("notification sent: UP shop");
     wait_for_more_checks(&site, 3);
 
     let messages = telegram.requests();
@@ -67,6 +67,14 @@ fn an_outage_is_notified_once_and_so_is_the_recovery() {
     assert!(messages[0].body.contains("DOWN") && messages[0].body.contains("shop"), "{}", messages[0].body);
     assert!(messages[1].body.contains("Recovered"), "{}", messages[1].body);
     assert_no_secrets(&program);
+    assert_every_log_line_is_dated(&program);
+}
+
+fn assert_every_log_line_is_dated(program: &Program) {
+    let output = program.output();
+    let mut log_lines = output.lines().filter(|line| line.contains("notification")).peekable();
+    assert!(log_lines.peek().is_some());
+    assert!(log_lines.all(|line| line.starts_with("20") && line.contains(" UTC  ")), "{output}");
 }
 
 #[test]
@@ -94,7 +102,8 @@ fn a_rejected_notification_is_retried_until_it_is_accepted() {
     telegram.set_reply(Reply::CutOff);
     wait_for_requests(&telegram, 2);
     telegram.set_reply(Reply::Status(200));
-    program.wait_for_output("notification sent");
+    program.wait_for_output("notification sent: DOWN shop");
+    assert!(program.output().contains("notification failed: DOWN shop: Telegram answered HTTP 500"));
     wait_for_more_checks(&site, 2);
 
     let messages = telegram.requests();
@@ -139,24 +148,65 @@ fn ctrl_c_stops_the_program_in_the_middle_of_a_check() {
     assert_eq!(status.signal(), Some(SIGINT));
 }
 
-/// Sites that change status once at start, which prints far more tables than a pipe can hold.
-fn filler_sites() -> String {
-    let url = unused_url();
-    let filler =
-        |index| format!("\n[[site]]\nname = 'filler-{index}'\nurl = '{url}'\ninterval_secs = 86400\n");
-    (0..150).map(filler).collect()
+fn extra_sites(count: usize, url: &str) -> String {
+    let padding = "x".repeat(40);
+    let site = |index| {
+        format!("\n[[site]]\nname = 'extra-{index}-{padding}'\nurl = '{url}'\ninterval_secs = 86400\n")
+    };
+    (0..count).map(site).collect()
 }
 
 #[test]
 fn notifications_are_sent_while_nobody_reads_the_output() {
-    let site = MockServer::start(Reply::Status(500));
+    // Each table is over 15 KB and one is printed per second, so a 64 KB pipe is full after five of them.
+    const EXTRA_SITES: usize = 190;
+    const CHECKS_UNTIL_PIPE_IS_FULL: usize = 7;
+    let site = MockServer::start(Reply::Status(200));
     let telegram = MockServer::start(Reply::Status(200));
-    let config = config(&site.url(), &telegram.url()) + &filler_sites();
+    let config = config(&site.url(), &telegram.url()) + &extra_sites(EXTRA_SITES, &unused_url());
     let (_program, _unread_output) = Program::start_with_output_pipe(&config, TOKEN, CHAT_ID);
+    wait_for_more_checks(&site, CHECKS_UNTIL_PIPE_IS_FULL);
 
+    site.set_reply(Reply::Status(500));
     wait_for_requests(&telegram, 1);
     site.set_reply(Reply::Status(200));
     wait_for_requests(&telegram, 2);
+}
+
+fn table_count(program: &Program) -> usize {
+    program.output().matches("SITE ").count()
+}
+
+fn with_rare_tables(config: String) -> String {
+    config.replace("table_interval_secs = 1", "table_interval_secs = 3600")
+}
+
+#[test]
+fn first_results_of_many_sites_share_one_table() {
+    let site = MockServer::start(Reply::Status(200));
+    let telegram = MockServer::start(Reply::Status(200));
+    let config = config(&site.url(), &telegram.url()) + &extra_sites(30, &site.url());
+    let program = Program::start(&with_rare_tables(config), TOKEN, CHAT_ID);
+
+    program.wait_for_output("UP");
+    wait_for_more_checks(&site, 3);
+
+    let tables = table_count(&program);
+    assert!(tables <= 2, "{tables} tables:\n{}", program.output());
+}
+
+#[test]
+fn a_slow_site_does_not_hold_back_the_first_table() {
+    let site = MockServer::start(Reply::Status(200));
+    let silent = MockServer::start(Reply::Hang);
+    let telegram = MockServer::start(Reply::Status(200));
+    let slow_site = format!("\n[[site]]\nname = 'slow'\nurl = '{}'\ntimeout_secs = 300\n", silent.url());
+    let config = config(&site.url(), &telegram.url()) + &slow_site;
+    let program = Program::start(&with_rare_tables(config), TOKEN, CHAT_ID);
+
+    program.wait_for_output("PENDING");
+    site.set_reply(Reply::Status(500));
+    program.wait_for_output("DOWN     2");
 }
 
 #[test]

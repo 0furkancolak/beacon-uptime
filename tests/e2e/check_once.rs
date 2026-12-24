@@ -54,7 +54,11 @@ fn each_kind_of_failure_is_explained() {
     assert_eq!(output.status.code(), EXIT_SITE_FAILED);
     assert!(table_line(&table, "broken").ends_with("HTTP 503, expected 200"));
     assert!(table_line(&table, "refused").ends_with("connection refused"), "{table}");
-    assert!(table_line(&table, "cut-off").contains("FAILING"), "{table}");
+    assert!(
+        table_line(&table, "cut-off").ends_with("the server closed the connection before answering"),
+        "{table}"
+    );
+    assert!(table.lines().next().is_some_and(|line| line.ends_with(" UTC")), "{table}");
 }
 
 #[test]

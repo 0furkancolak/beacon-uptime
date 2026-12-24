@@ -1,5 +1,6 @@
 mod alert;
 mod cli;
+mod clock;
 mod config;
 mod health;
 mod http;

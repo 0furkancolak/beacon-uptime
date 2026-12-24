@@ -4,6 +4,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread;
 use std::time::Duration;
 
+use crate::alert::Notification;
 use crate::output::BackgroundOutput;
 use crate::telegram::TelegramClient;
 
@@ -15,23 +16,23 @@ const FIRST_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 
 pub struct Notifier {
-    queue: SyncSender<String>,
+    queue: SyncSender<Notification>,
     diagnostics: BackgroundOutput,
 }
 
 impl Notifier {
     pub fn start(client: TelegramClient, diagnostics: BackgroundOutput) -> Self {
-        let (queue, messages) = mpsc::sync_channel(QUEUE_CAPACITY);
+        let (queue, notifications) = mpsc::sync_channel(QUEUE_CAPACITY);
         let delivery_log = diagnostics.clone();
-        thread::spawn(move || deliver_all(&client, &messages, &delivery_log));
+        thread::spawn(move || deliver_all(&client, &notifications, &delivery_log));
         Self { queue, diagnostics }
     }
 
-    pub fn notify(&self, message: String) -> Result<(), String> {
-        match self.queue.try_send(message) {
+    pub fn notify(&self, notification: Notification) -> Result<(), String> {
+        match self.queue.try_send(notification) {
             Ok(()) => Ok(()),
-            Err(TrySendError::Full(_)) => {
-                self.diagnostics.log("notification dropped: too many are waiting for Telegram");
+            Err(TrySendError::Full(Notification { summary, .. })) => {
+                self.diagnostics.log(&format!("notification dropped, too many are waiting: {summary}"));
                 Ok(())
             }
             Err(TrySendError::Disconnected(_)) => Err("the notification thread stopped".into()),
@@ -39,21 +40,27 @@ impl Notifier {
     }
 }
 
-fn deliver_all(client: &TelegramClient, messages: &Receiver<String>, diagnostics: &BackgroundOutput) {
-    for message in messages {
-        deliver(client, &message, diagnostics);
+fn deliver_all(
+    client: &TelegramClient,
+    notifications: &Receiver<Notification>,
+    diagnostics: &BackgroundOutput,
+) {
+    for notification in notifications {
+        deliver(client, &notification, diagnostics);
     }
 }
 
-/// Retries until Telegram accepts the message, which also keeps notifications in order.
-fn deliver(client: &TelegramClient, message: &str, diagnostics: &BackgroundOutput) {
+/// Retries until Telegram accepts the notification, which also keeps notifications in order.
+fn deliver(client: &TelegramClient, notification: &Notification, diagnostics: &BackgroundOutput) {
+    let summary = &notification.summary;
     let mut delay = FIRST_RETRY_DELAY;
-    while let Err(reason) = client.send(message) {
-        diagnostics.log(&format!("notification failed: {reason}; retrying in {}s", delay.as_secs()));
+    while let Err(reason) = client.send(&notification.text) {
+        diagnostics
+            .log(&format!("notification failed: {summary}: {reason}; retrying in {}s", delay.as_secs()));
         thread::sleep(delay);
         delay = next_delay(delay);
     }
-    diagnostics.log("notification sent");
+    diagnostics.log(&format!("notification sent: {summary}"));
 }
 
 fn next_delay(delay: Duration) -> Duration {

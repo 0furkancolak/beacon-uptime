@@ -11,15 +11,30 @@ mod tests;
 const SECS_PER_MINUTE: u64 = 60;
 const SECS_PER_HOUR: u64 = 60 * SECS_PER_MINUTE;
 
-pub fn message(site: &Site, transition: &Transition) -> String {
+pub struct Notification {
+    /// Names the event in the log, for example "DOWN shop".
+    pub summary: String,
+    pub text: String,
+}
+
+pub fn notification(site: &Site, transition: &Transition) -> Notification {
     let Site { name, url, .. } = site;
     match transition {
-        Transition::WentDown { failures, reason } => {
-            format!("🔴 DOWN: {name}\n{url}\n{reason} ({failures} consecutive failures)")
-        }
-        Transition::Recovered { downtime } => {
-            format!("🟢 UP: {name}\n{url}\nRecovered after {}", format_duration(*downtime))
-        }
+        Transition::WentDown { failures, reason } => Notification {
+            summary: format!("DOWN {name}"),
+            text: format!("🔴 DOWN: {name}\n{url}\n{reason} ({})", format_failures(*failures)),
+        },
+        Transition::Recovered { downtime } => Notification {
+            summary: format!("UP {name}"),
+            text: format!("🟢 UP: {name}\n{url}\nRecovered after {}", format_duration(*downtime)),
+        },
+    }
+}
+
+fn format_failures(count: u64) -> String {
+    match count {
+        1 => "1 failure".into(),
+        _ => format!("{count} consecutive failures"),
     }
 }
 
