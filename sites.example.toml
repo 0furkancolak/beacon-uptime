@@ -2,6 +2,11 @@
 failure_threshold = 3
 # Durum değişmese de tablonun yeniden yazılma aralığı, saniye (varsayılan 60).
 table_interval_secs = 60
+# HTTPS sertifikasının bitişine kaç gün kala uyarı gönderileceği (varsayılan 14, 0 kapatır).
+certificate_warning_days = 14
+# Durum bu dosyanın yanındaki .state.json dosyasında tutulur. İstenirse kapatılabilir ya da taşınabilir.
+# save_state = false
+# state_file = "/baska/bir/yer/durum.json"
 
 [[site]]
 name = "example"
@@ -10,6 +15,10 @@ url = "https://example.com/"
 interval_secs = 60
 timeout_secs = 10
 expected_status = 200
+# Yanıtın gövdesinde (ilk 1 MiB) bulunması gereken metin; yazılmazsa gövde okunmaz.
+# expected_text = "Example Domain"
+# Kendi sertifika yetkilisini kullanan siteler için PEM dosyası.
+# ca_file = "ozel-ca.pem"
 
 [[site]]
 name = "redirect"
