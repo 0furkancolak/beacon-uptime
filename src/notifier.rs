@@ -1,53 +1,52 @@
 //! Delivers notifications on its own thread, so a Telegram outage never delays the site checks.
 
-use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
 use crate::alert::Notification;
+use crate::checks::Event;
 use crate::output::BackgroundOutput;
 use crate::telegram::{SendError, TelegramClient};
 
 #[cfg(test)]
 mod tests;
 
-const QUEUE_CAPACITY: usize = 1000;
 const FIRST_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 const REJECTED_RETRY_DELAY: Duration = Duration::from_secs(30 * 60);
 
 pub struct Notifier {
-    queue: SyncSender<Notification>,
-    diagnostics: BackgroundOutput,
+    queue: Sender<Notification>,
 }
 
 impl Notifier {
-    pub fn start(client: TelegramClient, diagnostics: BackgroundOutput) -> Self {
-        let (queue, notifications) = mpsc::sync_channel(QUEUE_CAPACITY);
-        let delivery_log = diagnostics.clone();
-        thread::spawn(move || deliver_all(&client, &notifications, &delivery_log));
-        Self { queue, diagnostics }
+    /// Reports every delivery as an event, in the order the notifications were sent here.
+    pub fn start(client: TelegramClient, events: Sender<Event>, diagnostics: BackgroundOutput) -> Self {
+        let (queue, notifications) = mpsc::channel();
+        thread::spawn(move || deliver_all(&client, &notifications, &events, &diagnostics));
+        Self { queue }
     }
 
-    pub fn notify(&self, notification: Notification) -> Result<(), String> {
-        match self.queue.try_send(notification) {
-            Ok(()) => Ok(()),
-            Err(TrySendError::Full(Notification { summary, .. })) => {
-                self.diagnostics.log(&format!("notification dropped, too many are waiting: {summary}"));
-                Ok(())
-            }
-            Err(TrySendError::Disconnected(_)) => Err("the notification thread stopped".into()),
+    pub fn send(&self, notifications: Vec<Notification>) -> Result<(), String> {
+        for notification in notifications {
+            self.queue.send(notification).map_err(|_| "the notification thread stopped")?;
         }
+        Ok(())
     }
 }
 
 fn deliver_all(
     client: &TelegramClient,
     notifications: &Receiver<Notification>,
+    events: &Sender<Event>,
     diagnostics: &BackgroundOutput,
 ) {
     for notification in notifications {
         deliver(client, &notification, diagnostics);
+        if events.send(Event::NotificationDelivered).is_err() {
+            return;
+        }
     }
 }
 
@@ -62,7 +61,6 @@ fn deliver(client: &TelegramClient, notification: &Notification, diagnostics: &B
             .log(&format!("notification failed: {summary}: {reason}; retrying in {}s", delay.as_secs()));
         thread::sleep(delay);
     }
-    diagnostics.log(&format!("notification sent: {summary}"));
 }
 
 fn describe(error: &SendError) -> String {

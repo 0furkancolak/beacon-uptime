@@ -33,18 +33,13 @@ pub struct Probe {
 
 impl Probe {
     pub fn new(site: Site) -> Self {
-        Self { agent: http::new_agent(site.timeout), site }
+        Self { agent: http::new_agent(site.timeout, &site.trusted_roots), site }
     }
 
     pub fn check(&self) -> CheckResult {
         let started_at = Instant::now();
         let outcome = self.request();
         CheckResult { outcome, response_time: started_at.elapsed(), finished_at: Timestamp::now() }
-    }
-
-    /// Time to sleep so that checks start once per interval no matter how long each one takes.
-    pub fn pause_after(&self, result: &CheckResult) -> Duration {
-        self.site.interval.saturating_sub(result.response_time)
     }
 
     fn request(&self) -> Outcome {

@@ -9,7 +9,7 @@ struct Scenario {
 
 impl Scenario {
     fn new(failure_threshold: u64) -> Self {
-        Self { health: Health::new(failure_threshold), clock_secs: 0 }
+        Self { health: Health::new(failure_threshold, None), clock_secs: 0 }
     }
 
     /// Records one check, one second after the previous one.

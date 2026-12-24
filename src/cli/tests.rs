@@ -11,9 +11,16 @@ fn a_path_alone_starts_watching() {
 
 #[test]
 fn once_is_accepted_on_either_side_of_the_path() {
-    let expected = Ok(Command::CheckOnce("sites.toml".into()));
+    let expected = Ok(Command::CheckOnce("sites.toml".into(), Format::Table));
     assert_eq!(parse_args(&["--once", "sites.toml"]), expected);
     assert_eq!(parse_args(&["sites.toml", "--once"]), expected);
+}
+
+#[test]
+fn json_is_only_accepted_with_once() {
+    let expected = Ok(Command::CheckOnce("sites.toml".into(), Format::Json));
+    assert_eq!(parse_args(&["--once", "--json", "sites.toml"]), expected);
+    assert!(parse_args(&["--json", "sites.toml"]).unwrap_err().contains("needs --once"));
 }
 
 #[test]

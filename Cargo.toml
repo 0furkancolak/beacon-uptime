@@ -6,10 +6,12 @@ publish = false
 description = "Polls sites and reports outages to Telegram"
 
 [dependencies]
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+webpki-roots = "1.0.12"
 
 # A panicking checker thread must stop the whole program instead of silently leaving its site unwatched.
 [profile.dev]
@@ -17,3 +19,6 @@ panic = "abort"
 
 [profile.release]
 panic = "abort"
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }

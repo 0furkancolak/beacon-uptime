@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
+use crate::clock::Timestamp;
 use crate::config::Site;
 use crate::health::Transition;
 
@@ -10,14 +13,16 @@ mod tests;
 
 const SECS_PER_MINUTE: u64 = 60;
 const SECS_PER_HOUR: u64 = 60 * SECS_PER_MINUTE;
+const SECS_PER_DAY: u64 = 24 * SECS_PER_HOUR;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Notification {
     /// Names the event in the log, for example "DOWN shop".
     pub summary: String,
     pub text: String,
 }
 
-pub fn notification(site: &Site, transition: &Transition) -> Notification {
+pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
     let Site { name, url, .. } = site;
     match transition {
         Transition::WentDown { failures, reason, since } => Notification {
@@ -34,6 +39,25 @@ pub fn notification(site: &Site, transition: &Transition) -> Notification {
                 format_duration(at.since(*since))
             ),
         },
+    }
+}
+
+pub fn for_certificate(site: &Site, expires_at: Timestamp, now: Timestamp) -> Notification {
+    let Site { name, url, .. } = site;
+    Notification {
+        summary: format!("CERTIFICATE {name}"),
+        text: format!(
+            "🟡 CERTIFICATE: {name}\n{url}\nExpires {}, at {expires_at}",
+            format_days_left(expires_at, now)
+        ),
+    }
+}
+
+pub fn format_days_left(expires_at: Timestamp, now: Timestamp) -> String {
+    match expires_at.since(now).as_secs() / SECS_PER_DAY {
+        0 => "in less than a day".into(),
+        1 => "in 1 day".into(),
+        days => format!("in {days} days"),
     }
 }
 

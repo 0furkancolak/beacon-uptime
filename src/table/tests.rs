@@ -1,32 +1,44 @@
-use std::time::Duration;
-
 use super::*;
+use crate::config::Site;
 
-fn check(outcome: Outcome, finished_at: Timestamp) -> CheckResult {
-    CheckResult { outcome, response_time: Duration::from_millis(42), finished_at }
+const CHECKED_AT_SECS: u64 = 1000;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn site(name: &str, failure_threshold: u64, outcomes: &[Outcome]) -> MonitoredSite {
+    let site = Site { name: name.into(), ..Site::example() };
+    let mut monitored = MonitoredSite::new(site, failure_threshold, None);
+    for outcome in outcomes {
+        monitored.record_check(CheckResult {
+            outcome: outcome.clone(),
+            response_time: Duration::from_millis(42),
+            finished_at: Timestamp::from_epoch_secs(CHECKED_AT_SECS),
+        });
+    }
+    monitored
 }
 
 #[test]
 fn columns_line_up_and_show_each_state() {
-    let checked_at = Timestamp::from_epoch_secs(1000);
     let failure = Outcome::Failed { reason: "HTTP 500, expected 200".into() };
-    let pending = Health::new(1);
-    let mut up = Health::new(1);
-    up.record(check(Outcome::Passed, checked_at));
-    let mut down = Health::new(1);
-    down.record(check(failure.clone(), checked_at));
-    let mut failing = Health::new(2);
-    failing.record(check(failure, checked_at));
+    let mut up = site("çay", 1, &[Outcome::Passed]);
+    let now = Timestamp::from_epoch_secs(CHECKED_AT_SECS + 5);
+    up.certificate_expires_at = Some(Timestamp::from_epoch_secs(CHECKED_AT_SECS + 5 + 3 * DAY.as_secs()));
+    let sites = [
+        up,
+        site("long name", 1, &[Outcome::Passed, Outcome::Passed, failure.clone()]),
+        site("b", 2, &[failure]),
+        site("c", 1, &[]),
+    ];
 
-    let sites = [("çay", &up), ("long name", &down), ("b", &failing), ("c", &pending)];
-    let table = render(sites.into_iter(), Timestamp::from_epoch_secs(1005));
+    let table = render(&sites, Some(7 * DAY), now);
 
     let expected = "\
-SITE       STATUS   FAILURES  TIME   CHECKED  DETAIL
-çay        UP       0         42 ms  5s ago   ok
-long name  DOWN     1         42 ms  5s ago   HTTP 500, expected 200
-b          FAILING  1         42 ms  5s ago   HTTP 500, expected 200
-c          PENDING  0         -      -        -
+SITE       STATUS   FAILURES  TIME   CHECKED  UP 24H   AVG 24H  DETAIL
+çay        UP       0         42 ms  5s ago   100.00%  42 ms    ok, certificate expires in 3 days
+long name  DOWN     1         42 ms  5s ago   66.66%   42 ms    HTTP 500, expected 200
+b          FAILING  1         42 ms  5s ago   0.00%    -        HTTP 500, expected 200
+c          PENDING  0         -      -        -        -        -
 ";
     assert_eq!(table, expected);
+    assert!(!render(&sites, Some(2 * DAY), now).contains("certificate"));
 }

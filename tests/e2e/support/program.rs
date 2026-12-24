@@ -10,10 +10,15 @@ use super::{WAIT_LIMIT, wait_until};
 
 static NEXT_CONFIG_ID: AtomicUsize = AtomicUsize::new(0);
 
+/// Every configuration gets a new directory, because the state file is kept next to it.
 pub fn write_config(text: &str) -> PathBuf {
     let id = NEXT_CONFIG_ID.fetch_add(1, Ordering::Relaxed);
-    let file_name = format!("config-{}-{id}.toml", std::process::id());
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file_name);
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("run-{}-{id}", std::process::id()));
+    if directory.exists() {
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("sites.toml");
     std::fs::write(&path, text).unwrap();
     path
 }
@@ -29,9 +34,9 @@ pub fn check_once(config: &str) -> Output {
     command().arg("--once").arg(write_config(config)).output().unwrap()
 }
 
-fn watch_command(config: &str, token: &str, chat_id: &str) -> Command {
+fn watch_command(config_path: &Path, token: &str, chat_id: &str) -> Command {
     let mut command = command();
-    command.arg(write_config(config)).env("TELEGRAM_BOT_TOKEN", token).env("TELEGRAM_CHAT_ID", chat_id);
+    command.arg(config_path).env("TELEGRAM_BOT_TOKEN", token).env("TELEGRAM_CHAT_ID", chat_id);
     command
 }
 
@@ -43,7 +48,11 @@ pub struct Program {
 
 impl Program {
     pub fn start(config: &str, token: &str, chat_id: &str) -> Self {
-        let mut child = watch_command(config, token, chat_id)
+        Self::start_from_file(&write_config(config), token, chat_id)
+    }
+
+    pub fn start_from_file(config_path: &Path, token: &str, chat_id: &str) -> Self {
+        let mut child = watch_command(config_path, token, chat_id)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -57,7 +66,7 @@ impl Program {
     /// Sends stdout and stderr into one pipe. Nothing is read from it unless the caller does so.
     pub fn start_with_output_pipe(config: &str, token: &str, chat_id: &str) -> (Self, PipeReader) {
         let (reader, writer) = std::io::pipe().unwrap();
-        let child = watch_command(config, token, chat_id)
+        let child = watch_command(&write_config(config), token, chat_id)
             .stdout(writer.try_clone().unwrap())
             .stderr(writer)
             .spawn()

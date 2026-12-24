@@ -1,5 +1,7 @@
 //! Turns a stream of check results into up and down decisions.
 
+use serde::{Deserialize, Serialize};
+
 use crate::clock::Timestamp;
 use crate::probe::{CheckResult, Outcome};
 
@@ -15,11 +17,29 @@ pub enum Status {
     Down,
 }
 
+impl Status {
+    pub fn json_name(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Up => "up",
+            Self::Failing => "failing",
+            Self::Down => "down",
+        }
+    }
+}
+
 /// A change worth notifying about.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Transition {
     WentDown { failures: u64, reason: String, since: Timestamp },
     Recovered { since: Timestamp, at: Timestamp },
+}
+
+/// An outage that was already reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outage {
+    pub since: Timestamp,
+    pub consecutive_failures: u64,
 }
 
 pub struct Health {
@@ -31,14 +51,20 @@ pub struct Health {
 }
 
 impl Health {
-    pub fn new(failure_threshold: u64) -> Self {
+    /// Continues with an outage from the last run, if there was one.
+    pub fn new(failure_threshold: u64, outage: Option<Outage>) -> Self {
         Self {
             failure_threshold,
-            consecutive_failures: 0,
-            first_failure_at: None,
-            status: Status::Pending,
+            consecutive_failures: outage.map_or(0, |outage| outage.consecutive_failures),
+            first_failure_at: outage.map(|outage| outage.since),
+            status: if outage.is_some() { Status::Down } else { Status::Pending },
             last_check: None,
         }
+    }
+
+    pub fn outage(&self) -> Option<Outage> {
+        let since = self.first_failure_at.filter(|_| self.status == Status::Down)?;
+        Some(Outage { since, consecutive_failures: self.consecutive_failures })
     }
 
     pub fn status(&self) -> Status {
@@ -73,7 +99,7 @@ impl Health {
     }
 
     fn record_failure(&mut self, reason: &str, now: Timestamp) -> Option<Transition> {
-        self.consecutive_failures += 1;
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
         let since = *self.first_failure_at.get_or_insert(now);
         if self.status == Status::Down {
             return None;

@@ -1,0 +1,53 @@
+//! Notifications that Telegram has not accepted yet, oldest first.
+
+use std::collections::VecDeque;
+
+use crate::alert::Notification;
+
+#[cfg(test)]
+mod tests;
+
+const CAPACITY: usize = 1000;
+
+#[derive(Default)]
+pub struct Outbox {
+    waiting: VecDeque<Notification>,
+    /// How many of the oldest ones the notifier already has.
+    handed_over: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Added {
+    Queued,
+    DroppedBecauseFull,
+}
+
+impl Outbox {
+    pub fn restore(notifications: Vec<Notification>) -> Self {
+        Self { waiting: notifications.into_iter().take(CAPACITY).collect(), handed_over: 0 }
+    }
+
+    pub fn add(&mut self, notification: Notification) -> Added {
+        if self.waiting.len() >= CAPACITY {
+            return Added::DroppedBecauseFull;
+        }
+        self.waiting.push_back(notification);
+        Added::Queued
+    }
+
+    pub fn waiting(&self) -> impl Iterator<Item = &Notification> {
+        self.waiting.iter()
+    }
+
+    pub fn hand_over_new(&mut self) -> Vec<Notification> {
+        let new = self.waiting.iter().skip(self.handed_over).cloned().collect();
+        self.handed_over = self.waiting.len();
+        new
+    }
+
+    /// The notifier delivers in order, so a delivery always concerns the oldest notification.
+    pub fn confirm_oldest(&mut self) -> Option<Notification> {
+        self.handed_over = self.handed_over.saturating_sub(1);
+        self.waiting.pop_front()
+    }
+}

@@ -1,14 +1,23 @@
 mod alert;
+mod certificate;
+mod checks;
 mod cli;
 mod clock;
 mod config;
 mod health;
+mod history;
 mod http;
+mod monitored_site;
 mod notifier;
+mod once;
+mod outbox;
 mod output;
 mod probe;
+mod report;
+mod state;
 mod table;
 mod telegram;
+mod tls;
 mod watch;
 
 use std::process::ExitCode;
@@ -24,7 +33,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(message) => {
-            output::print_error(&message);
+            output::print_diagnostic(&format!("error: {message}"));
             ExitCode::from(EXIT_PROGRAM_ERROR)
         }
     }
@@ -37,11 +46,11 @@ fn run() -> Result<ExitCode, String> {
         Command::Watch(path) => {
             let config = Config::load(&path)?;
             let credentials = Credentials::from_env()?;
-            watch::run_forever(config, credentials)?;
+            watch::run(config, credentials)?;
         }
-        Command::CheckOnce(path) => {
+        Command::CheckOnce(path, format) => {
             let config = Config::load(&path)?;
-            if watch::run_once(config)? == watch::Summary::SomeFailed {
+            if once::run(&config, format)? == once::Summary::SomeFailed {
                 return Ok(ExitCode::from(EXIT_SITE_FAILED));
             }
         }

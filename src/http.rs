@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use ureq::{Agent, Error};
 
+use crate::tls::TrustedRoots;
+
 #[cfg(test)]
 mod tests;
 
@@ -13,9 +15,10 @@ const CLOSED_BY_SERVER: &str = "the server closed the connection before the resp
 const HOST_NOT_FOUND: &str = "host not found";
 
 /// The timeout covers the whole exchange, from the DNS lookup to the response headers.
-pub fn new_agent(timeout: Duration) -> Agent {
+pub fn new_agent(timeout: Duration, trusted_roots: &TrustedRoots) -> Agent {
     Agent::config_builder()
         .timeout_global(Some(timeout))
+        .tls_config(trusted_roots.to_http_config())
         .http_status_as_error(false)
         .max_redirects(0)
         // A reused connection could hide that the server no longer accepts new ones.
@@ -41,8 +44,9 @@ pub fn describe_error(error: &Error) -> String {
     }
 }
 
-fn describe_io_error(error: &io::Error) -> String {
+pub fn describe_io_error(error: &io::Error) -> String {
     match error.kind() {
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => "timed out".into(),
         // The TLS library wraps its errors, such as an untrusted certificate, in this kind.
         ErrorKind::InvalidData => TLS_FAILURE.into(),
         // The standard library has no stable kind for a failed DNS lookup, only this text.

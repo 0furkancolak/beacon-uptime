@@ -7,6 +7,7 @@ use ureq::http::Response;
 use ureq::{Agent, Body};
 
 use crate::http;
+use crate::tls::TrustedRoots;
 
 #[cfg(test)]
 mod tests;
@@ -82,7 +83,7 @@ pub struct TelegramClient {
 impl TelegramClient {
     pub fn new(base_url: &str, credentials: Credentials) -> Self {
         Self {
-            agent: http::new_agent(SEND_TIMEOUT),
+            agent: http::new_agent(SEND_TIMEOUT, &TrustedRoots::BuiltIn),
             send_message_url: format!("{base_url}/bot{}/sendMessage", credentials.token),
             chat_id: credentials.chat_id,
         }

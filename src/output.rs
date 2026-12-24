@@ -61,8 +61,9 @@ pub fn print(text: &str) -> Result<(), String> {
     write_now(&mut io::stdout(), text).map_err(|error| format!("cannot write output: {}", error.kind()))
 }
 
-pub fn print_error(message: &str) {
-    let _ = writeln!(io::stderr(), "error: {message}");
+/// For use before or without a `BackgroundOutput`.
+pub fn print_diagnostic(message: &str) {
+    let _ = writeln!(io::stderr(), "{message}");
 }
 
 fn write_now(stream: &mut impl Write, text: &str) -> io::Result<()> {

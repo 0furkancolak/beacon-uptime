@@ -122,3 +122,23 @@ fn the_body_must_contain_the_expected_text() {
     assert!(table_line(&table, "wrong").ends_with("expected text not found"), "{table}");
     assert!(table_line(&table, "cut-off").contains("closed the connection"), "{table}");
 }
+
+#[test]
+fn json_output_describes_every_site() {
+    let healthy = MockServer::start(Reply::Status(200));
+    let broken = MockServer::start(Reply::Status(503));
+    let config = write_config(&(site("healthy", &healthy.url(), 200) + &site("broken", &broken.url(), 200)));
+
+    let output = command().args(["--once", "--json"]).arg(&config).output().unwrap();
+
+    assert_eq!(output.status.code(), EXIT_SITE_FAILED, "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["all_passed"], false);
+    assert!(report["checked_at"].as_str().unwrap().ends_with('Z'));
+    let [healthy, broken] = report["sites"].as_array().unwrap().as_slice() else { panic!("{report}") };
+    assert_eq!((&healthy["name"], &healthy["passed"]), (&"healthy".into(), &true.into()));
+    assert_eq!(healthy["last_24h"]["uptime_percent"], 100.0);
+    assert_eq!(broken["failure"], "HTTP 503, expected 200");
+    assert_eq!(broken["last_24h"]["uptime_percent"], 0.0);
+    assert!(broken["last_24h"]["average_response_ms"].is_null());
+}

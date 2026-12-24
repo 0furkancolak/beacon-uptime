@@ -1,0 +1,63 @@
+//! JSON output of `--once --json`.
+
+use serde::Serialize;
+
+use crate::clock::Timestamp;
+use crate::monitored_site::MonitoredSite;
+use crate::probe::Outcome;
+
+#[derive(Serialize)]
+struct Report<'a> {
+    checked_at: String,
+    all_passed: bool,
+    sites: Vec<SiteReport<'a>>,
+}
+
+#[derive(Serialize)]
+struct SiteReport<'a> {
+    name: &'a str,
+    passed: bool,
+    status: &'static str,
+    failure: Option<&'a str>,
+    response_ms: Option<u128>,
+    certificate_expires_at: Option<String>,
+    last_24h: StatisticsReport,
+}
+
+#[derive(Serialize)]
+struct StatisticsReport {
+    checks: u64,
+    uptime_percent: Option<f64>,
+    average_response_ms: Option<u128>,
+}
+
+pub fn render(sites: &[MonitoredSite], now: Timestamp) -> Result<String, String> {
+    let report = Report {
+        checked_at: now.to_rfc3339(),
+        all_passed: sites.iter().all(MonitoredSite::last_check_passed),
+        sites: sites.iter().map(|site| site_report(site, now)).collect(),
+    };
+    let json = serde_json::to_string_pretty(&report).map_err(|_| "cannot create the JSON output")?;
+    Ok(json + "\n")
+}
+
+fn site_report(monitored: &MonitoredSite, now: Timestamp) -> SiteReport<'_> {
+    let last_check = monitored.health.last_check();
+    let statistics = monitored.history.statistics(now);
+    SiteReport {
+        name: &monitored.site.name,
+        passed: monitored.last_check_passed(),
+        status: monitored.health.status().json_name(),
+        failure: last_check.and_then(|check| match &check.outcome {
+            Outcome::Passed => None,
+            Outcome::Failed { reason } => Some(reason.as_str()),
+        }),
+        response_ms: last_check.map(|check| check.response_time.as_millis()),
+        certificate_expires_at: monitored.certificate_expires_at.map(Timestamp::to_rfc3339),
+        last_24h: StatisticsReport {
+            checks: statistics.checks,
+            uptime_percent: statistics.uptime_percent(),
+            average_response_ms: statistics.average_response.map(|average| average.as_millis()),
+        },
+    }
+}

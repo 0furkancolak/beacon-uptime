@@ -1,8 +1,10 @@
 //! Local servers and a process wrapper for the end-to-end tests.
 
+mod https;
 mod program;
 mod server;
 
+pub use https::HttpsServer;
 pub use program::{Program, check_once, command, write_config};
 pub use server::{MockServer, Reply, unused_url};
 

@@ -2,8 +2,20 @@ use super::*;
 
 const MINIMAL_SITE: &str = "[[site]]\nname = 'home'\nurl = 'https://example.com/'\n";
 
+impl Site {
+    /// A valid site for the tests of other modules.
+    pub fn example() -> Self {
+        let mut config = parse(MINIMAL_SITE).unwrap();
+        config.sites.remove(0)
+    }
+}
+
+fn parse(text: &str) -> Result<Config, String> {
+    Config::parse(text, Path::new("/etc/beacon/sites.toml"))
+}
+
 fn error_of(text: &str) -> String {
-    Config::parse(text).unwrap_err()
+    parse(text).unwrap_err()
 }
 
 fn site_with(extra: &str) -> String {
@@ -12,7 +24,7 @@ fn site_with(extra: &str) -> String {
 
 #[test]
 fn omitted_fields_get_defaults() {
-    let config = Config::parse(MINIMAL_SITE).unwrap();
+    let config = parse(MINIMAL_SITE).unwrap();
     assert_eq!(config.failure_threshold, 3);
     assert_eq!(config.table_interval, Duration::from_secs(60));
     assert_eq!(config.telegram_base_url, "https://api.telegram.org");
@@ -27,6 +39,8 @@ fn every_field_is_read() {
     let text = "
         failure_threshold = 5
         table_interval_secs = 7
+        certificate_warning_days = 0
+        state_file = 'data/state.json'
         [telegram]
         base_url = 'http://127.0.0.1:9000/'
         [[site]]
@@ -37,7 +51,7 @@ fn every_field_is_read() {
         expected_status = 301
         expected_text = 'ready'
     ";
-    let config = Config::parse(text).unwrap();
+    let config = parse(text).unwrap();
     assert_eq!(config.failure_threshold, 5);
     assert_eq!(config.table_interval, Duration::from_secs(7));
     assert_eq!(config.telegram_base_url, "http://127.0.0.1:9000");
@@ -150,4 +164,34 @@ fn oversized_file_is_rejected() {
     let error = Config::load(&path).unwrap_err();
     std::fs::remove_file(&path).unwrap();
     assert!(error.contains("larger than"), "{error}");
+}
+
+#[test]
+fn the_state_file_is_next_to_the_configuration_unless_configured() {
+    let state_path = |text: &str| parse(text).unwrap().state_path;
+    let with_setting = |setting: &str| format!("{setting}\n{MINIMAL_SITE}");
+    assert_eq!(state_path(MINIMAL_SITE), Some("/etc/beacon/sites.state.json".into()));
+    assert_eq!(state_path(&with_setting("state_file = 'a.json'")), Some("/etc/beacon/a.json".into()));
+    assert_eq!(state_path(&with_setting("state_file = '/var/a.json'")), Some("/var/a.json".into()));
+    assert_eq!(state_path(&with_setting("save_state = false")), None);
+}
+
+#[test]
+fn the_certificate_warning_can_be_changed_and_turned_off() {
+    let warning = |days: u64| parse(&format!("certificate_warning_days = {days}\n{MINIMAL_SITE}")).unwrap();
+    assert_eq!(
+        parse(MINIMAL_SITE).unwrap().certificate_warning,
+        Some(Duration::from_secs(14 * SECS_PER_DAY))
+    );
+    assert_eq!(warning(3).certificate_warning, Some(Duration::from_secs(3 * SECS_PER_DAY)));
+    assert_eq!(warning(0).certificate_warning, None);
+    assert!(error_of(&format!("certificate_warning_days = 366\n{MINIMAL_SITE}")).contains("must be between"));
+}
+
+#[test]
+fn an_unusable_ca_file_is_an_error() {
+    assert!(error_of(&site_with("ca_file = 'missing.pem'")).contains("ca_file cannot be read"));
+    assert!(TrustedRoots::from_pem(b"not a certificate").is_err());
+    let broken = b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    assert!(TrustedRoots::from_pem(broken).is_err());
 }

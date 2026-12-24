@@ -5,12 +5,12 @@ use std::time::{Duration, Instant};
 
 use crate::support::{MockServer, Program, Reply, unused_url, wait_until};
 
-const TOKEN: &str = "123456:fake-Token_for-tests";
-const CHAT_ID: &str = "-100987654321";
+pub const TOKEN: &str = "123456:fake-Token_for-tests";
+pub const CHAT_ID: &str = "-100987654321";
 const SIGINT: i32 = 2;
 const FAILURE_THRESHOLD: usize = 2;
 
-fn config(site_url: &str, telegram_url: &str) -> String {
+pub fn config(site_url: &str, telegram_url: &str) -> String {
     format!(
         "failure_threshold = {FAILURE_THRESHOLD}
         table_interval_secs = 1
@@ -28,11 +28,11 @@ fn start(site: &MockServer, telegram_url: &str) -> Program {
     Program::start(&config(&site.url(), telegram_url), TOKEN, CHAT_ID)
 }
 
-fn wait_for_requests(server: &MockServer, count: usize) {
+pub fn wait_for_requests(server: &MockServer, count: usize) {
     wait_until(&format!("{count} requests arrive"), || server.request_count() >= count);
 }
 
-fn wait_for_more_checks(site: &MockServer, additional: usize) {
+pub fn wait_for_more_checks(site: &MockServer, additional: usize) {
     wait_for_requests(site, site.request_count() + additional);
 }
 
