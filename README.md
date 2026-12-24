@@ -1,5 +1,94 @@
 # uptime-watch
 
-Siteleri yoklar, Telegram'a haber verir.
+Siteleri düzenli aralıklarla yoklar, durumlarını terminalde tablo olarak gösterir. Bir site art arda N kez başarısız olunca Telegram'a bir kez "düştü", yeniden yanıt verince bir kez "düzeldi" bildirimi gönderir.
 
-Henüz yazılmadı. Görev tanımı: [TASK.md](TASK.md)
+## Çalıştırma
+
+Güncel kararlı Rust (1.97 ile denendi) ve bir C derleyicisi gerekir. macOS'ta C derleyicisi Xcode Command Line Tools ile gelir. Program şöyle derlenebilir:
+
+```sh
+cargo build --release
+cp sites.example.toml sites.toml
+```
+
+`sites.toml` içindeki siteleri düzenledikten sonra, Telegram ayarı olmadan tek seferlik kontrol yapabilirsiniz:
+
+```sh
+./target/release/uptime-watch --once sites.toml
+```
+
+Sürekli izleme için bot bilgileri ortam değişkenlerinden okunur. Token'ı BotFather'dan alabilirsiniz:
+
+```sh
+export TELEGRAM_BOT_TOKEN="..."
+export TELEGRAM_CHAT_ID="..."
+./target/release/uptime-watch sites.toml
+```
+
+Yerel sahte sunucularla yapılan bir denemeden kısaltılmış çıktı:
+
+```
+watching 2 site(s), press Ctrl+C to stop
+SITE  STATUS   FAILURES  TIME  CHECKED  DETAIL
+shop  FAILING  2         1 ms  1s ago   HTTP 500, expected 200
+blog  DOWN     3         1 ms  0s ago   HTTP 500, expected 200
+
+notification failed: Telegram answered HTTP 502; retrying in 1s
+notification sent
+```
+
+Program Ctrl+C ile durdurulabilir.
+
+### Ayar dosyası
+
+| Alan | Varsayılan | Sınır |
+| --- | --- | --- |
+| `failure_threshold` | 3 | 1 ile 100 |
+| `table_interval_secs` | 60 | 1 ile 86400 |
+| `telegram.base_url` | `https://api.telegram.org` | `http://` yalnızca bu makine için |
+| `site.name` | zorunlu | benzersiz, en çok 60 karakter |
+| `site.url` | zorunlu | `http://` veya `https://`, kullanıcı adı ve şifre içeremez |
+| `site.interval_secs` | 60 | 1 ile 86400 |
+| `site.timeout_secs` | 10 | 1 ile 300 |
+| `site.expected_status` | 200 | 200 ile 599 |
+
+Dosyada en çok 200 site olabilir. Tanınmayan alanlar hata sayılır.
+
+### Çıkış kodları
+
+| Kod | Anlamı |
+| --- | --- |
+| 0 | Başarılı |
+| 1 | `--once` ile en az bir site kontrolü geçemedi |
+| 2 | Hatalı kullanım, ayar veya çalışma hatası |
+
+## Nasıl çalışır
+
+- **Yoklama:** Her sitenin kendi iş parçacığı vardır, bu yüzden yavaş bir site diğerlerini geciktirmez. `GET` isteği gönderilir ve yalnızca durum koduna bakılır. Zaman aşımı DNS sorgusundan yanıt başlıklarına kadar bütün isteği kapsar.
+- **Karar:** Site `PENDING` durumunda başlar. Eşiğin altındaki hatalarda `FAILING`, eşikte `DOWN` olur. Tek başarılı kontrol siteyi `UP` yapar ve sayacı sıfırlar. Bildirim yalnızca `DOWN` durumuna girerken ve bu durumdan çıkarken üretilir.
+- **Bildirim:** Mesajlar ayrı bir iş parçacığındaki kuyruktan sırayla gönderilir. Gönderim başarısız olursa 1 saniyeden başlayıp 60 saniyeye kadar uzayan aralıklarla, kabul edilene dek yeniden denenir. Kontroller bu sırada sürer.
+- **Tablo:** Bir sitenin durumu değiştiğinde ve her `table_interval_secs` süresinde yazılır. Tablo stdout'a, diğer iletiler stderr'e gider.
+- **Gizlilik:** Hata metinleri sabittir; HTTP kütüphanesinin URL içerebilen iletileri kullanılmaz. Token ve sohbet kimliği hiçbir çıktıya yazılmaz.
+
+Kod `src/` altında konuya göre ayrılmıştır: `probe` yoklar, `health` karar verir, `notifier` ve `telegram` haber verir, `watch` bunları birleştirir.
+
+## Testler
+
+```sh
+cargo test --locked
+```
+
+Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları kullanır, gerçek Telegram'a bağlanmaz.
+
+## Sınırlar
+
+- Durum diske yazılmaz. Program yeniden başlarsa sayaçlar sıfırlanır: hâlâ kapalı olan site için yeniden "düştü" bildirimi gider, program kapalıyken düzelen site için "düzeldi" bildirimi gitmez. Ctrl+C sırasında kuyrukta bekleyen bildirimler kaybolur.
+- Telegram mesajı kabul edip yanıtı yolda kaybolursa yeniden deneme aynı mesajı ikinci kez gönderebilir. Telegram API'si bunu önleyecek bir anahtar sunmaz.
+- Yanlış token gibi kalıcı hatalar da sürekli yeniden denenir ve stderr'e yazılır. Kuyrukta 1000 mesaj birikirse yenileri atılır ve bu da yazılır. Telegram'ın `retry_after` değeri okunmaz.
+- Geciken bildirimde olayın saati yazmaz.
+- Yanıt gövdesi okunmaz; içerik denetlenmez, gövdesi yarıda kesilen yanıt fark edilmez. Yönlendirmeler izlenmez, `expected_status = 301` gibi beklenen kod olarak yazılabilir.
+- HTTPS için programa gömülü Mozilla kök sertifikaları kullanılır. Yalnızca işletim sistemine eklenmiş özel sertifikalar kabul edilmez.
+- `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` ve `NO_PROXY` ortam değişkenleri uygulanır; vekil sunucu varsa sonuç onun üzerinden görülen durumdur.
+- Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa Telegram'a gider.
+- Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti (launchd) kurulumu yoktur.
+- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; macOS'ta (Apple Silicon) denenmedi. Kodda macOS'a özgü bölüm yoktur. Gerçek Telegram'a mesaj gönderilmedi. Geliştirme ortamının ağı kısıtlı olduğundan geçerli sertifikalı bir HTTPS sitesinin başarılı kontrolü de denenmedi; geçersiz sertifikanın reddedildiği görüldü.

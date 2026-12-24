@@ -1,0 +1,17 @@
+# Art arda kaç başarısız kontrolden sonra site düşmüş sayılır (varsayılan 3).
+failure_threshold = 3
+# Durum değişmese de tablonun yeniden yazılma aralığı, saniye (varsayılan 60).
+table_interval_secs = 60
+
+[[site]]
+name = "example"
+url = "https://example.com/"
+# Aşağıdakiler isteğe bağlıdır; yazılı değerler varsayılanlardır.
+interval_secs = 60
+timeout_secs = 10
+expected_status = 200
+
+[[site]]
+name = "redirect"
+url = "http://example.org/eski-adres"
+expected_status = 301
