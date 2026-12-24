@@ -1,0 +1,96 @@
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use super::{WAIT_LIMIT, wait_until};
+
+static NEXT_CONFIG_ID: AtomicUsize = AtomicUsize::new(0);
+
+pub fn write_config(text: &str) -> PathBuf {
+    let id = NEXT_CONFIG_ID.fetch_add(1, Ordering::Relaxed);
+    let file_name = format!("config-{}-{id}.toml", std::process::id());
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file_name);
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+/// The program with an empty environment, so proxies or real credentials of the developer are never used.
+pub fn command() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_uptime-watch"));
+    command.env_clear();
+    command
+}
+
+pub fn check_once(config: &str) -> Output {
+    command().arg("--once").arg(write_config(config)).output().unwrap()
+}
+
+/// A running program that is killed when the test ends, even if it fails.
+pub struct Program {
+    child: Child,
+    output: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Program {
+    pub fn start(config: &str, token: &str, chat_id: &str) -> Self {
+        let mut child = command()
+            .arg(write_config(config))
+            .env("TELEGRAM_BOT_TOKEN", token)
+            .env("TELEGRAM_CHAT_ID", chat_id)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        collect(child.stdout.take().unwrap(), &output);
+        collect(child.stderr.take().unwrap(), &output);
+        Self { child, output }
+    }
+
+    /// Everything written to stdout and stderr so far.
+    pub fn output(&self) -> String {
+        String::from_utf8_lossy(&self.output.lock().unwrap()).into_owned()
+    }
+
+    pub fn wait_for_output(&self, text: &str) {
+        wait_until(&format!("the output contains {text:?}"), || self.output().contains(text));
+    }
+
+    /// Does what Ctrl+C does in a terminal.
+    pub fn interrupt(&self) {
+        let status = Command::new("kill").args(["-INT", &self.child.id().to_string()]).status().unwrap();
+        assert!(status.success());
+    }
+
+    pub fn wait_for_exit(&mut self) -> ExitStatus {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "the program did not exit");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn collect(mut stream: impl Read + Send + 'static, output: &Arc<Mutex<Vec<u8>>>) {
+    let output = Arc::clone(output);
+    thread::spawn(move || {
+        let mut chunk = [0; 4096];
+        while let Ok(length @ 1..) = stream.read(&mut chunk) {
+            output.lock().unwrap().extend_from_slice(&chunk[..length]);
+        }
+    });
+}
