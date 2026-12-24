@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread;
 
-use crate::clock;
+use crate::clock::Timestamp;
 
 /// Enough for a burst of status changes; more would only become outdated while the output is stuck.
 const QUEUE_CAPACITY: usize = 64;
@@ -43,7 +43,7 @@ impl BackgroundOutput {
 
     /// Diagnostics are best effort: a closed stderr must not stop the checks.
     pub fn log(&self, message: &str) {
-        let _ = self.write(format!("{}  {message}\n", clock::utc_now()));
+        let _ = self.write(format!("{}  {message}\n", Timestamp::now()));
     }
 }
 

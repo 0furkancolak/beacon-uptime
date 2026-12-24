@@ -7,6 +7,7 @@ description = "Polls sites and reports outages to Telegram"
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 

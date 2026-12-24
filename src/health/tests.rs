@@ -1,19 +1,25 @@
+use std::time::Duration;
+
 use super::*;
 
 struct Scenario {
     health: Health,
-    clock: Instant,
+    clock_secs: u64,
 }
 
 impl Scenario {
     fn new(failure_threshold: u64) -> Self {
-        Self { health: Health::new(failure_threshold), clock: Instant::now() }
+        Self { health: Health::new(failure_threshold), clock_secs: 0 }
     }
 
     /// Records one check, one second after the previous one.
     fn record(&mut self, outcome: Outcome) -> Option<Transition> {
-        self.clock += Duration::from_secs(1);
-        self.health.record(CheckResult { outcome, response_time: Duration::ZERO, finished_at: self.clock })
+        self.clock_secs += 1;
+        self.health.record(CheckResult {
+            outcome,
+            response_time: Duration::ZERO,
+            finished_at: at(self.clock_secs),
+        })
     }
 
     fn pass(&mut self) -> Option<Transition> {
@@ -25,8 +31,12 @@ impl Scenario {
     }
 }
 
-fn went_down(failures: u64) -> Option<Transition> {
-    Some(Transition::WentDown { failures, reason: "timed out".into() })
+fn at(secs: u64) -> Timestamp {
+    Timestamp::from_epoch_secs(secs)
+}
+
+fn went_down(failures: u64, since_secs: u64) -> Option<Transition> {
+    Some(Transition::WentDown { failures, reason: "timed out".into(), since: at(since_secs) })
 }
 
 #[test]
@@ -43,7 +53,7 @@ fn goes_down_once_after_consecutive_failures() {
     assert_eq!(site.fail(), None);
     assert_eq!(site.fail(), None);
     assert_eq!(site.health.status(), Status::Failing);
-    assert_eq!(site.fail(), went_down(3));
+    assert_eq!(site.fail(), went_down(3, 1));
     assert_eq!(site.health.status(), Status::Down);
     assert_eq!(site.fail(), None);
     assert_eq!(site.fail(), None);
@@ -66,14 +76,14 @@ fn recovers_once_and_measures_from_the_first_failure() {
     site.fail();
     site.fail();
     site.fail();
-    assert_eq!(site.pass(), Some(Transition::Recovered { downtime: Duration::from_secs(3) }));
+    assert_eq!(site.pass(), Some(Transition::Recovered { since: at(1), at: at(4) }));
     assert_eq!(site.pass(), None);
 }
 
 #[test]
 fn a_second_outage_is_reported_again() {
     let mut site = Scenario::new(1);
-    assert_eq!(site.fail(), went_down(1));
+    assert_eq!(site.fail(), went_down(1, 1));
     assert!(site.pass().is_some());
-    assert_eq!(site.fail(), went_down(1));
+    assert_eq!(site.fail(), went_down(1, 3));
 }

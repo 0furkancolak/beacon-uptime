@@ -1,7 +1,7 @@
 //! Continuous mode against a local site and a local stand-in for Telegram.
 
 use std::os::unix::process::ExitStatusExt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::support::{MockServer, Program, Reply, unused_url, wait_until};
 
@@ -65,7 +65,9 @@ fn an_outage_is_notified_once_and_so_is_the_recovery() {
     assert!(messages.iter().all(|message| message.path == format!("/bot{TOKEN}/sendMessage")));
     assert!(messages.iter().all(|message| message.body.contains(&format!("chat_id={CHAT_ID}"))));
     assert!(messages[0].body.contains("DOWN") && messages[0].body.contains("shop"), "{}", messages[0].body);
-    assert!(messages[1].body.contains("Recovered"), "{}", messages[1].body);
+    assert!(messages[0].body.contains("Failing+since+20"), "{}", messages[0].body);
+    assert!(messages[1].body.contains("Recovered+at+20"), "{}", messages[1].body);
+    assert!(messages[1].body.contains("Downtime"), "{}", messages[1].body);
     assert_no_secrets(&program);
     assert_every_log_line_is_dated(&program);
 }
@@ -230,4 +232,33 @@ fn a_slow_telegram_answer_does_not_cause_a_duplicate() {
     program.wait_for_output("notification sent");
 
     assert_eq!(telegram.request_count(), 1);
+}
+
+#[test]
+fn the_wait_requested_by_telegram_is_respected() {
+    const RATE_LIMITED: &str = r#"{"ok":false,"error_code":429,"parameters":{"retry_after":4}}"#;
+    let site = MockServer::start(Reply::Status(500));
+    let telegram = MockServer::start(Reply::Body(429, RATE_LIMITED));
+    let program = start(&site, &telegram.url());
+
+    wait_for_requests(&telegram, 1);
+    let first_attempt_at = Instant::now();
+    program.wait_for_output("retrying in 4s");
+    telegram.set_reply(Reply::Status(200));
+    wait_for_requests(&telegram, 2);
+
+    assert!(first_attempt_at.elapsed() >= Duration::from_millis(3800), "{:?}", first_attempt_at.elapsed());
+}
+
+#[test]
+fn a_rejected_token_is_explained_and_not_hammered() {
+    let site = MockServer::start(Reply::Status(500));
+    let telegram = MockServer::start(Reply::Status(401));
+    let program = start(&site, &telegram.url());
+
+    program.wait_for_output("check TELEGRAM_BOT_TOKEN");
+    wait_for_more_checks(&site, 4);
+
+    assert_eq!(telegram.request_count(), 1);
+    assert_no_secrets(&program);
 }

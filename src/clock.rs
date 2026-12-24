@@ -1,6 +1,9 @@
-//! UTC timestamps for the output, so that a saved log tells when an outage happened.
+//! Wall-clock time in whole seconds. Unlike `Instant`, it keeps its meaning across restarts.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::fmt;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
 mod tests;
@@ -9,20 +12,95 @@ const SECS_PER_MINUTE: u64 = 60;
 const SECS_PER_HOUR: u64 = 60 * SECS_PER_MINUTE;
 const SECS_PER_DAY: u64 = 24 * SECS_PER_HOUR;
 const EPOCH_YEAR: u64 = 1970;
+const LAST_YEAR: u64 = 9999;
+const LAST_EPOCH_SECS: u64 = 253_402_300_799;
 
-pub fn utc_now() -> String {
-    // A clock set before 1970 is shown as the epoch: a wrong timestamp must not stop the checks.
-    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    format_utc(since_epoch.as_secs())
+/// A moment between the years 1970 and 9999.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct Timestamp(u64);
+
+pub struct UtcDateTime {
+    pub year: u64,
+    pub month: u64,
+    pub day: u64,
+    pub hour: u64,
+    pub minute: u64,
+    pub second: u64,
 }
 
-fn format_utc(epoch_secs: u64) -> String {
-    let (year, month, day) = date_of(epoch_secs / SECS_PER_DAY);
-    let second_of_day = epoch_secs % SECS_PER_DAY;
-    let hour = second_of_day / SECS_PER_HOUR;
-    let minute = second_of_day % SECS_PER_HOUR / SECS_PER_MINUTE;
-    let second = second_of_day % SECS_PER_MINUTE;
-    format!("{year}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC")
+impl Timestamp {
+    pub fn now() -> Self {
+        // A clock set before 1970 is shown as the epoch: a wrong clock must not stop the checks.
+        let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        Self::from_epoch_secs(since_epoch.as_secs())
+    }
+
+    pub fn from_epoch_secs(secs: u64) -> Self {
+        Self(secs.min(LAST_EPOCH_SECS))
+    }
+
+    pub fn epoch_secs(self) -> u64 {
+        self.0
+    }
+
+    /// Zero if `earlier` is in fact later, which happens when the system clock is set back.
+    pub fn since(self, earlier: Self) -> Duration {
+        Duration::from_secs(self.0.saturating_sub(earlier.0))
+    }
+
+    pub fn to_rfc3339(self) -> String {
+        let UtcDateTime { year, month, day, hour, minute, second } = self.to_utc();
+        format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+    }
+
+    fn to_utc(self) -> UtcDateTime {
+        let (year, month, day) = date_of(self.0 / SECS_PER_DAY);
+        let second_of_day = self.0 % SECS_PER_DAY;
+        UtcDateTime {
+            year,
+            month,
+            day,
+            hour: second_of_day / SECS_PER_HOUR,
+            minute: second_of_day % SECS_PER_HOUR / SECS_PER_MINUTE,
+            second: second_of_day % SECS_PER_MINUTE,
+        }
+    }
+}
+
+impl TryFrom<u64> for Timestamp {
+    type Error = &'static str;
+
+    fn try_from(secs: u64) -> Result<Self, Self::Error> {
+        if secs <= LAST_EPOCH_SECS { Ok(Self(secs)) } else { Err("timestamp out of range") }
+    }
+}
+
+impl fmt::Display for Timestamp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let UtcDateTime { year, month, day, hour, minute, second } = self.to_utc();
+        write!(f, "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC")
+    }
+}
+
+impl UtcDateTime {
+    /// `None` if a field is out of range.
+    pub fn to_timestamp(&self) -> Option<Timestamp> {
+        let is_valid = (EPOCH_YEAR..=LAST_YEAR).contains(&self.year)
+            && (1..=12).contains(&self.month)
+            && (1..=days_in_month(self.year, self.month)).contains(&self.day)
+            && self.hour < 24
+            && self.minute < 60
+            && self.second < 60;
+        if !is_valid {
+            return None;
+        }
+        let days_before_year: u64 = (EPOCH_YEAR..self.year).map(days_in_year).sum();
+        let days_before_month: u64 = (1..self.month).map(|month| days_in_month(self.year, month)).sum();
+        let days = days_before_year + days_before_month + self.day - 1;
+        let second_of_day = self.hour * SECS_PER_HOUR + self.minute * SECS_PER_MINUTE + self.second;
+        Some(Timestamp(days * SECS_PER_DAY + second_of_day))
+    }
 }
 
 fn date_of(days_since_epoch: u64) -> (u64, u64, u64) {

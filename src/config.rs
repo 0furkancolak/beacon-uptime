@@ -21,6 +21,7 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_SITES: usize = 200;
 const MAX_NAME_CHARS: usize = 60;
 const MAX_URL_BYTES: usize = 2048;
+const MAX_EXPECTED_TEXT_BYTES: usize = 1000;
 const INTERVAL_SECS: RangeInclusive<u64> = 1..=86_400;
 const TIMEOUT_SECS: RangeInclusive<u64> = 1..=300;
 const EXPECTED_STATUS: RangeInclusive<u64> = 200..=599;
@@ -41,6 +42,7 @@ pub struct Site {
     pub interval: Duration,
     pub timeout: Duration,
     pub expected_status: u64,
+    pub expected_text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +75,7 @@ struct RawSite {
     timeout_secs: u64,
     #[serde(default = "default_expected_status")]
     expected_status: u64,
+    expected_text: Option<String>,
 }
 
 impl Default for RawTelegram {
@@ -156,11 +159,13 @@ fn validate_site(raw: RawSite) -> Result<Site, String> {
     check_range("interval_secs", raw.interval_secs, &INTERVAL_SECS).map_err(in_site)?;
     check_range("timeout_secs", raw.timeout_secs, &TIMEOUT_SECS).map_err(in_site)?;
     check_range("expected_status", raw.expected_status, &EXPECTED_STATUS).map_err(in_site)?;
+    check_expected_text(raw.expected_text.as_deref()).map_err(in_site)?;
 
     Ok(Site {
         interval: Duration::from_secs(raw.interval_secs),
         timeout: Duration::from_secs(raw.timeout_secs),
         expected_status: raw.expected_status,
+        expected_text: raw.expected_text,
         name: raw.name,
         url: raw.url,
     })
@@ -177,6 +182,16 @@ fn check_name(name: &str) -> Result<(), String> {
         return Err("a site name contains control characters".into());
     }
     Ok(())
+}
+
+fn check_expected_text(text: Option<&str>) -> Result<(), String> {
+    match text {
+        Some("") => Err("expected_text is empty".into()),
+        Some(text) if text.len() > MAX_EXPECTED_TEXT_BYTES => {
+            Err(format!("expected_text is longer than {MAX_EXPECTED_TEXT_BYTES} bytes"))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn check_range(field: &str, value: u64, allowed: &RangeInclusive<u64>) -> Result<(), String> {

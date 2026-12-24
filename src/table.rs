@@ -1,7 +1,6 @@
 //! Renders the status table.
 
-use std::time::Instant;
-
+use crate::clock::Timestamp;
 use crate::health::{Health, Status};
 use crate::probe::{CheckResult, Outcome};
 
@@ -14,7 +13,7 @@ const NO_VALUE: &str = "-";
 
 type Row = [String; HEADER.len()];
 
-pub fn render<'a>(sites: impl Iterator<Item = (&'a str, &'a Health)>, now: Instant) -> String {
+pub fn render<'a>(sites: impl Iterator<Item = (&'a str, &'a Health)>, now: Timestamp) -> String {
     let mut rows = vec![HEADER.map(String::from)];
     rows.extend(sites.map(|(name, health)| site_row(name, health, now)));
 
@@ -22,7 +21,7 @@ pub fn render<'a>(sites: impl Iterator<Item = (&'a str, &'a Health)>, now: Insta
     rows.iter().map(|row| render_row(row, &widths) + "\n").collect()
 }
 
-fn site_row(name: &str, health: &Health, now: Instant) -> Row {
+fn site_row(name: &str, health: &Health, now: Timestamp) -> Row {
     let last_check = health.last_check();
     let or_no_value = |value: Option<String>| value.unwrap_or_else(|| NO_VALUE.into());
     [
@@ -44,8 +43,8 @@ fn status_label(status: Status) -> &'static str {
     }
 }
 
-fn age_label(check: &CheckResult, now: Instant) -> String {
-    format!("{}s ago", now.saturating_duration_since(check.finished_at).as_secs())
+fn age_label(check: &CheckResult, now: Timestamp) -> String {
+    format!("{}s ago", now.since(check.finished_at).as_secs())
 }
 
 fn detail(check: &CheckResult) -> String {

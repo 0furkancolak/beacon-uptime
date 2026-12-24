@@ -55,7 +55,8 @@ fn each_kind_of_failure_is_explained() {
     assert!(table_line(&table, "broken").ends_with("HTTP 503, expected 200"));
     assert!(table_line(&table, "refused").ends_with("connection refused"), "{table}");
     assert!(
-        table_line(&table, "cut-off").ends_with("the server closed the connection before answering"),
+        table_line(&table, "cut-off")
+            .ends_with("the server closed the connection before the response was complete"),
         "{table}"
     );
     assert!(table.lines().next().is_some_and(|line| line.ends_with(" UTC")), "{table}");
@@ -101,4 +102,23 @@ fn watching_requires_valid_credentials_and_never_echoes_them() {
     assert_eq!(output.status.code(), EXIT_PROGRAM_ERROR);
     assert!(stderr(&output).contains("TELEGRAM_BOT_TOKEN is not valid"));
     assert!(!stderr(&output).contains("secret"));
+}
+
+#[test]
+fn the_body_must_contain_the_expected_text() {
+    let healthy = MockServer::start(Reply::Body(200, "<h1>Hoş geldiniz</h1>"));
+    let wrong = MockServer::start(Reply::Body(200, "database error"));
+    let cut_off = MockServer::start(Reply::CutOffBody("database"));
+    let expecting =
+        |name, server: &MockServer| site(name, &server.url(), 200) + "expected_text = 'Hoş geldiniz'\n";
+    let config =
+        expecting("healthy", &healthy) + &expecting("wrong", &wrong) + &expecting("cut-off", &cut_off);
+
+    let output = check_once(&config);
+
+    let table = stdout(&output);
+    assert_eq!(output.status.code(), EXIT_SITE_FAILED, "{}", stderr(&output));
+    assert!(table_line(&table, "healthy").ends_with("ok"), "{table}");
+    assert!(table_line(&table, "wrong").ends_with("expected text not found"), "{table}");
+    assert!(table_line(&table, "cut-off").contains("closed the connection"), "{table}");
 }

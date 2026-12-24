@@ -3,7 +3,7 @@
 //! The library's messages repeat values and unknown keys, either of which could be a token pasted into
 //! the wrong place. Only texts that come from this program's own field definitions are passed on.
 
-const FIELD_NAMES: [&str; 10] = [
+const FIELD_NAMES: [&str; 11] = [
     "failure_threshold",
     "table_interval_secs",
     "telegram",
@@ -14,6 +14,7 @@ const FIELD_NAMES: [&str; 10] = [
     "interval_secs",
     "timeout_secs",
     "expected_status",
+    "expected_text",
 ];
 
 pub fn describe(text: &str, error: &toml::de::Error) -> String {

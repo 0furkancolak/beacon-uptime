@@ -9,7 +9,7 @@ use ureq::{Agent, Error};
 mod tests;
 
 const TLS_FAILURE: &str = "TLS handshake failed, the certificate may be invalid";
-const CLOSED_BY_SERVER: &str = "the server closed the connection before answering";
+const CLOSED_BY_SERVER: &str = "the server closed the connection before the response was complete";
 const HOST_NOT_FOUND: &str = "host not found";
 
 /// The timeout covers the whole exchange, from the DNS lookup to the response headers.

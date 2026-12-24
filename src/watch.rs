@@ -5,7 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::alert;
-use crate::clock;
+use crate::clock::Timestamp;
 use crate::config::{Config, Site};
 use crate::health::{Health, Status};
 use crate::notifier::Notifier;
@@ -155,6 +155,7 @@ fn run_probe(probe: &Probe, site_index: usize, reports: &Sender<Report>, repeat:
 }
 
 fn render_table(sites: &[WatchedSite]) -> String {
+    let now = Timestamp::now();
     let rows = sites.iter().map(|watched| (watched.site.name.as_str(), &watched.health));
-    format!("{}\n{}\n", clock::utc_now(), table::render(rows, Instant::now()))
+    format!("{}\n{}\n", now, table::render(rows, now))
 }

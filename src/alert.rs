@@ -20,13 +20,19 @@ pub struct Notification {
 pub fn notification(site: &Site, transition: &Transition) -> Notification {
     let Site { name, url, .. } = site;
     match transition {
-        Transition::WentDown { failures, reason } => Notification {
+        Transition::WentDown { failures, reason, since } => Notification {
             summary: format!("DOWN {name}"),
-            text: format!("🔴 DOWN: {name}\n{url}\n{reason} ({})", format_failures(*failures)),
+            text: format!(
+                "🔴 DOWN: {name}\n{url}\n{reason} ({})\nFailing since {since}",
+                format_failures(*failures)
+            ),
         },
-        Transition::Recovered { downtime } => Notification {
+        Transition::Recovered { since, at } => Notification {
             summary: format!("UP {name}"),
-            text: format!("🟢 UP: {name}\n{url}\nRecovered after {}", format_duration(*downtime)),
+            text: format!(
+                "🟢 UP: {name}\n{url}\nRecovered at {at}\nDowntime: {}",
+                format_duration(at.since(*since))
+            ),
         },
     }
 }

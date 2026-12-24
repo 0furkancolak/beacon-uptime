@@ -6,11 +6,15 @@ use std::time::Duration;
 
 const HANG_TIME: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Reply {
     Status(u16),
     /// Accepts the request at once but answers 200 only after the delay.
     DelayedOk(Duration),
+    /// A complete response with a body.
+    Body(u16, &'static str),
+    /// Announces a longer body than it sends.
+    CutOffBody(&'static str),
     /// Keeps the connection open without answering.
     Hang,
     /// Closes the connection in the middle of the response headers.
@@ -72,14 +76,16 @@ pub fn unused_url() -> String {
 
 fn serve(mut stream: TcpStream, reply: &Mutex<Reply>, requests: &Mutex<Vec<Request>>) {
     let request = read_request(&stream);
-    let reply = *reply.lock().unwrap();
+    let reply = reply.lock().unwrap().clone();
     requests.lock().unwrap().push(request);
     // The client may already be gone, for example when a test stops the program.
     let _ = match reply {
-        Reply::Status(status) => write_response(&mut stream, status),
+        Reply::Status(status) => write_response(&mut stream, status, "", 0),
+        Reply::Body(status, body) => write_response(&mut stream, status, body, body.len()),
+        Reply::CutOffBody(body) => write_response(&mut stream, 200, body, body.len() + 100),
         Reply::DelayedOk(delay) => {
             thread::sleep(delay);
-            write_response(&mut stream, 200)
+            write_response(&mut stream, 200, "", 0)
         }
         Reply::Hang => {
             thread::sleep(HANG_TIME);
@@ -89,9 +95,15 @@ fn serve(mut stream: TcpStream, reply: &Mutex<Reply>, requests: &Mutex<Vec<Reque
     };
 }
 
-fn write_response(stream: &mut TcpStream, status: u16) -> io::Result<()> {
-    let head = format!("HTTP/1.1 {status} Mock\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n");
-    stream.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes())
+fn write_response(
+    stream: &mut TcpStream,
+    status: u16,
+    body: &str,
+    announced_length: usize,
+) -> io::Result<()> {
+    let head =
+        format!("HTTP/1.1 {status} Mock\r\nLocation: /elsewhere\r\nContent-Length: {announced_length}\r\n");
+    stream.write_all(format!("{head}Connection: close\r\n\r\n{body}").as_bytes())
 }
 
 fn read_request(stream: &TcpStream) -> Request {

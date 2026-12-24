@@ -35,6 +35,7 @@ fn every_field_is_read() {
         interval_secs = 15
         timeout_secs = 4
         expected_status = 301
+        expected_text = 'ready'
     ";
     let config = Config::parse(text).unwrap();
     assert_eq!(config.failure_threshold, 5);
@@ -45,13 +46,17 @@ fn every_field_is_read() {
     assert_eq!(site.interval, Duration::from_secs(15));
     assert_eq!(site.timeout, Duration::from_secs(4));
     assert_eq!(site.expected_status, 301);
+    assert_eq!(site.expected_text.as_deref(), Some("ready"));
 }
 
 #[test]
-fn out_of_range_numbers_are_rejected() {
+fn out_of_range_values_are_rejected() {
     assert!(error_of(&site_with("interval_secs = 0")).contains("interval_secs must be between"));
     assert!(error_of(&site_with("timeout_secs = 301")).contains("timeout_secs must be between"));
     assert!(error_of(&site_with("expected_status = 99")).contains("expected_status must be between"));
+    assert!(error_of(&site_with("expected_text = ''")).contains("expected_text is empty"));
+    let long_text = format!("expected_text = '{}'", "x".repeat(MAX_EXPECTED_TEXT_BYTES + 1));
+    assert!(error_of(&site_with(&long_text)).contains("expected_text is longer"));
     assert!(error_of(&format!("failure_threshold = 0\n{MINIMAL_SITE}")).contains("failure_threshold"));
     assert!(error_of(&format!("table_interval_secs = 0\n{MINIMAL_SITE}")).contains("table_interval_secs"));
 }
