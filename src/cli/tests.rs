@@ -1,0 +1,30 @@
+use super::*;
+
+fn parse_args(args: &[&str]) -> Result<Command, String> {
+    parse(args.iter().map(OsString::from))
+}
+
+#[test]
+fn a_path_alone_starts_watching() {
+    assert_eq!(parse_args(&["sites.toml"]), Ok(Command::Watch("sites.toml".into())));
+}
+
+#[test]
+fn once_is_accepted_on_either_side_of_the_path() {
+    let expected = Ok(Command::CheckOnce("sites.toml".into()));
+    assert_eq!(parse_args(&["--once", "sites.toml"]), expected);
+    assert_eq!(parse_args(&["sites.toml", "--once"]), expected);
+}
+
+#[test]
+fn help_and_version_need_no_path() {
+    assert_eq!(parse_args(&["--help"]), Ok(Command::Help));
+    assert_eq!(parse_args(&["-V"]), Ok(Command::Version));
+}
+
+#[test]
+fn invalid_arguments_are_rejected() {
+    assert!(parse_args(&[]).unwrap_err().contains("missing configuration file"));
+    assert!(parse_args(&["--twice", "a.toml"]).unwrap_err().contains("unknown option"));
+    assert!(parse_args(&["a.toml", "b.toml"]).unwrap_err().contains("only one"));
+}
