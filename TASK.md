@@ -1,4 +1,4 @@
-# uptime-watch
+# beacon-uptime
 
 Siteleri yoklar, Telegram'a haber verir.
 
