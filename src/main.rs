@@ -23,7 +23,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(message) => {
-            output::log(&format!("error: {message}"));
+            output::print_error(&message);
             ExitCode::from(EXIT_PROGRAM_ERROR)
         }
     }

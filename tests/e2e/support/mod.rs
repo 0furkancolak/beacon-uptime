@@ -8,7 +8,7 @@ pub use server::{MockServer, Reply, unused_url};
 
 use std::time::{Duration, Instant};
 
-const WAIT_LIMIT: Duration = Duration::from_secs(20);
+const WAIT_LIMIT: Duration = Duration::from_secs(30);
 
 pub fn wait_until(what: &str, condition: impl Fn() -> bool) {
     let deadline = Instant::now() + WAIT_LIMIT;

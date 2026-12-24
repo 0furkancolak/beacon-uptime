@@ -8,7 +8,7 @@ use crate::alert;
 use crate::config::{Config, Site};
 use crate::health::Health;
 use crate::notifier::Notifier;
-use crate::output::{log, print};
+use crate::output::{self, BackgroundOutput};
 use crate::probe::{CheckResult, Probe};
 use crate::table;
 use crate::telegram::{Credentials, TelegramClient};
@@ -40,7 +40,7 @@ pub fn run_once(config: Config) -> Result<Summary, String> {
     for report in start_probes(&config.sites, Repeat::Once) {
         sites[report.site_index].health.record(report.result);
     }
-    print_table(&sites)?;
+    output::print(&render_table(&sites))?;
 
     let all_passed = sites.iter().all(|watched| watched.health.consecutive_failures() == 0);
     Ok(if all_passed { Summary::AllPassed } else { Summary::SomeFailed })
@@ -48,10 +48,13 @@ pub fn run_once(config: Config) -> Result<Summary, String> {
 
 /// Returns only on an error; the program is normally stopped with Ctrl+C.
 pub fn run_forever(config: Config, credentials: Credentials) -> Result<(), String> {
-    let notifier = Notifier::start(TelegramClient::new(&config.telegram_base_url, credentials));
+    let screen = BackgroundOutput::stdout();
+    let diagnostics = BackgroundOutput::stderr();
+    let telegram = TelegramClient::new(&config.telegram_base_url, credentials);
+    let notifier = Notifier::start(telegram, diagnostics.clone());
     let mut sites = watched_sites(&config);
     let reports = start_probes(&config.sites, Repeat::Forever);
-    log(&format!("watching {} site(s), press Ctrl+C to stop", sites.len()));
+    diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", sites.len()));
 
     let mut next_table_at = Instant::now() + config.table_interval;
     loop {
@@ -62,7 +65,7 @@ pub fn run_forever(config: Config, credentials: Credentials) -> Result<(), Strin
             Err(RecvTimeoutError::Disconnected) => return Err("the site checks stopped".into()),
         };
         if table_is_due {
-            print_table(&sites)?;
+            screen.write(render_table(&sites)).map_err(|_| "the output was closed")?;
             next_table_at = Instant::now() + config.table_interval;
         }
     }
@@ -116,7 +119,7 @@ fn run_probe(probe: &Probe, site_index: usize, reports: &Sender<Report>, repeat:
     }
 }
 
-fn print_table(sites: &[WatchedSite]) -> Result<(), String> {
+fn render_table(sites: &[WatchedSite]) -> String {
     let rows = sites.iter().map(|watched| (watched.site.name.as_str(), &watched.health));
-    print(&(table::render(rows, Instant::now()) + "\n"))
+    table::render(rows, Instant::now()) + "\n"
 }

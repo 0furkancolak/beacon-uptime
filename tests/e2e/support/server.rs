@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -9,6 +9,8 @@ const HANG_TIME: Duration = Duration::from_secs(60);
 #[derive(Clone, Copy)]
 pub enum Reply {
     Status(u16),
+    /// Accepts the request at once but answers 200 only after the delay.
+    DelayedOk(Duration),
     /// Keeps the connection open without answering.
     Hang,
     /// Closes the connection in the middle of the response headers.
@@ -74,9 +76,10 @@ fn serve(mut stream: TcpStream, reply: &Mutex<Reply>, requests: &Mutex<Vec<Reque
     requests.lock().unwrap().push(request);
     // The client may already be gone, for example when a test stops the program.
     let _ = match reply {
-        Reply::Status(status) => {
-            let head = format!("HTTP/1.1 {status} Mock\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n");
-            stream.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes())
+        Reply::Status(status) => write_response(&mut stream, status),
+        Reply::DelayedOk(delay) => {
+            thread::sleep(delay);
+            write_response(&mut stream, 200)
         }
         Reply::Hang => {
             thread::sleep(HANG_TIME);
@@ -84,6 +87,11 @@ fn serve(mut stream: TcpStream, reply: &Mutex<Reply>, requests: &Mutex<Vec<Reque
         }
         Reply::CutOff => stream.write_all(b"HTTP/1.1 200 OK\r\nContent-"),
     };
+}
+
+fn write_response(stream: &mut TcpStream, status: u16) -> io::Result<()> {
+    let head = format!("HTTP/1.1 {status} Mock\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n");
+    stream.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes())
 }
 
 fn read_request(stream: &TcpStream) -> Request {

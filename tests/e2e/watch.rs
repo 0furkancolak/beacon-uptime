@@ -1,6 +1,7 @@
 //! Continuous mode against a local site and a local stand-in for Telegram.
 
 use std::os::unix::process::ExitStatusExt;
+use std::time::Duration;
 
 use crate::support::{MockServer, Program, Reply, unused_url, wait_until};
 
@@ -136,4 +137,47 @@ fn ctrl_c_stops_the_program_in_the_middle_of_a_check() {
 
     let status = program.wait_for_exit();
     assert_eq!(status.signal(), Some(SIGINT));
+}
+
+/// Sites that change status once at start, which prints far more tables than a pipe can hold.
+fn filler_sites() -> String {
+    let url = unused_url();
+    let filler =
+        |index| format!("\n[[site]]\nname = 'filler-{index}'\nurl = '{url}'\ninterval_secs = 86400\n");
+    (0..150).map(filler).collect()
+}
+
+#[test]
+fn notifications_are_sent_while_nobody_reads_the_output() {
+    let site = MockServer::start(Reply::Status(500));
+    let telegram = MockServer::start(Reply::Status(200));
+    let config = config(&site.url(), &telegram.url()) + &filler_sites();
+    let (_program, _unread_output) = Program::start_with_output_pipe(&config, TOKEN, CHAT_ID);
+
+    wait_for_requests(&telegram, 1);
+    site.set_reply(Reply::Status(200));
+    wait_for_requests(&telegram, 2);
+}
+
+#[test]
+fn a_closed_output_stops_the_program() {
+    let site = MockServer::start(Reply::Status(200));
+    let telegram = MockServer::start(Reply::Status(200));
+    let (mut program, output) =
+        Program::start_with_output_pipe(&config(&site.url(), &telegram.url()), TOKEN, CHAT_ID);
+
+    drop(output);
+
+    assert_eq!(program.wait_for_exit().code(), Some(2));
+}
+
+#[test]
+fn a_slow_telegram_answer_does_not_cause_a_duplicate() {
+    let site = MockServer::start(Reply::Status(500));
+    let telegram = MockServer::start(Reply::DelayedOk(Duration::from_secs(17)));
+    let program = start(&site, &telegram.url());
+
+    program.wait_for_output("notification sent");
+
+    assert_eq!(telegram.request_count(), 1);
 }

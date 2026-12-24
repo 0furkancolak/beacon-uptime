@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{PipeReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,6 +29,12 @@ pub fn check_once(config: &str) -> Output {
     command().arg("--once").arg(write_config(config)).output().unwrap()
 }
 
+fn watch_command(config: &str, token: &str, chat_id: &str) -> Command {
+    let mut command = command();
+    command.arg(write_config(config)).env("TELEGRAM_BOT_TOKEN", token).env("TELEGRAM_CHAT_ID", chat_id);
+    command
+}
+
 /// A running program that is killed when the test ends, even if it fails.
 pub struct Program {
     child: Child,
@@ -37,10 +43,7 @@ pub struct Program {
 
 impl Program {
     pub fn start(config: &str, token: &str, chat_id: &str) -> Self {
-        let mut child = command()
-            .arg(write_config(config))
-            .env("TELEGRAM_BOT_TOKEN", token)
-            .env("TELEGRAM_CHAT_ID", chat_id)
+        let mut child = watch_command(config, token, chat_id)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -49,6 +52,17 @@ impl Program {
         collect(child.stdout.take().unwrap(), &output);
         collect(child.stderr.take().unwrap(), &output);
         Self { child, output }
+    }
+
+    /// Sends stdout and stderr into one pipe. Nothing is read from it unless the caller does so.
+    pub fn start_with_output_pipe(config: &str, token: &str, chat_id: &str) -> (Self, PipeReader) {
+        let (reader, writer) = std::io::pipe().unwrap();
+        let child = watch_command(config, token, chat_id)
+            .stdout(writer.try_clone().unwrap())
+            .stderr(writer)
+            .spawn()
+            .unwrap();
+        (Self { child, output: Arc::default() }, reader)
     }
 
     /// Everything written to stdout and stderr so far.

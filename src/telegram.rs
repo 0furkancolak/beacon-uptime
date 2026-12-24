@@ -12,7 +12,8 @@ mod tests;
 const TOKEN_VARIABLE: &str = "TELEGRAM_BOT_TOKEN";
 const CHAT_ID_VARIABLE: &str = "TELEGRAM_CHAT_ID";
 const MAX_CREDENTIAL_BYTES: usize = 256;
-const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// Generous because giving up on a message that Telegram has already accepted sends it twice.
+const SEND_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Deliberately has no `Debug` or `Display`, so it cannot be logged by accident.
 pub struct Credentials {
