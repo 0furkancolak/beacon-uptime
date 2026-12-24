@@ -10,6 +10,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use ureq::http::Uri;
+use ureq::http::uri::Authority;
+
+mod toml_error;
 
 #[cfg(test)]
 mod tests;
@@ -102,7 +105,7 @@ impl Config {
     }
 
     fn parse(text: &str) -> Result<Self, String> {
-        let raw: RawConfig = toml::from_str(text).map_err(|error| describe_toml_error(text, &error))?;
+        let raw: RawConfig = toml::from_str(text).map_err(|error| toml_error::describe(text, &error))?;
         check_range("failure_threshold", raw.failure_threshold, &FAILURE_THRESHOLD)?;
         check_range("table_interval_secs", raw.table_interval_secs, &INTERVAL_SECS)?;
         check_telegram_base_url(&raw.telegram.base_url)?;
@@ -124,15 +127,6 @@ fn read_limited(path: &Path) -> Result<String, String> {
         return Err(format!("file is larger than {MAX_FILE_BYTES} bytes"));
     }
     Ok(text)
-}
-
-/// The default rendering quotes the offending line, which could be a token pasted into the wrong place.
-fn describe_toml_error(text: &str, error: &toml::de::Error) -> String {
-    let text_before_error = error.span().and_then(|span| text.get(..span.start));
-    match text_before_error {
-        Some(before) => format!("line {}: {}", before.matches('\n').count() + 1, error.message()),
-        None => error.message().to_owned(),
-    }
 }
 
 fn validate_sites(raw_sites: Vec<RawSite>) -> Result<Vec<Site>, String> {
@@ -180,7 +174,7 @@ fn check_name(name: &str) -> Result<(), String> {
         return Err(format!("a site name is longer than {MAX_NAME_CHARS} characters"));
     }
     if name.chars().any(char::is_control) {
-        return Err(format!("site name {name:?} contains control characters"));
+        return Err("a site name contains control characters".into());
     }
     Ok(())
 }
@@ -189,7 +183,7 @@ fn check_range(field: &str, value: u64, allowed: &RangeInclusive<u64>) -> Result
     if allowed.contains(&value) {
         return Ok(());
     }
-    Err(format!("{field} must be between {} and {}, got {value}", allowed.start(), allowed.end()))
+    Err(format!("{field} must be between {} and {}", allowed.start(), allowed.end()))
 }
 
 /// Error texts leave the URL out because it may carry a secret.
@@ -207,7 +201,16 @@ fn parse_http_url(url: &str) -> Result<Uri, &'static str> {
     if uri.authority().is_some_and(|authority| authority.as_str().contains('@')) {
         return Err("must not contain a user name or password");
     }
+    if !has_usable_port(&uri) {
+        return Err("has an invalid port, it must be between 1 and 65535");
+    }
     Ok(uri)
+}
+
+/// The URL parser accepts ports such as 99999, and the HTTP client would then silently use the default one.
+fn has_usable_port(uri: &Uri) -> bool {
+    let names_a_port = uri.authority().map(Authority::as_str) != uri.host();
+    !names_a_port || uri.port_u16().is_some_and(|port| port > 0)
 }
 
 fn check_telegram_base_url(url: &str) -> Result<(), String> {

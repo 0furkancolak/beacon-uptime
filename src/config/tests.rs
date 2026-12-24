@@ -77,6 +77,10 @@ fn unusable_urls_are_rejected() {
     assert!(parse_http_url("ftp://example.com/").is_err());
     assert!(parse_http_url("http://").is_err());
     assert!(parse_http_url("http://user:secret@example.com/").is_err());
+    for port in ["99999", "0", "", "http"] {
+        assert!(parse_http_url(&format!("http://127.0.0.1:{port}/x")).is_err(), "{port:?}");
+        assert!(parse_http_url(&format!("http://[::1]:{port}/x")).is_err(), "{port:?}");
+    }
     assert!(parse_http_url(&format!("http://a/{}", "x".repeat(MAX_URL_BYTES))).is_err());
 }
 
@@ -92,10 +96,46 @@ fn telegram_base_url_must_protect_the_token() {
 }
 
 #[test]
-fn syntax_errors_name_the_line_without_quoting_it() {
-    let error = error_of("failure_threshold = 3\n[telegram]\ntoken = 'top-secret'\n");
-    assert!(error.contains("line 3") && error.contains("unknown field"), "{error}");
-    assert!(!error.contains("top-secret"), "{error}");
+fn ports_and_ipv6_hosts_are_accepted() {
+    for url in ["http://a:8080/x", "http://[::1]/", "http://[::1]:65535/", "https://a"] {
+        assert!(parse_http_url(url).is_ok(), "{url}");
+    }
+}
+
+#[test]
+fn a_wrong_type_is_reported_with_its_field_and_line() {
+    let error = error_of("# comment\nfailure_threshold = 'three'\n");
+    assert_eq!(error, "line 2: failure_threshold has the wrong type or value, expected u64");
+}
+
+#[test]
+fn a_missing_field_is_named() {
+    let error = error_of("[[site]]\nname = 'home'\n");
+    assert!(error.contains("missing field `url`"), "{error}");
+}
+
+#[test]
+fn a_misplaced_token_is_never_quoted() {
+    let secret = "123456:FAKE-secret";
+    let misplaced = [
+        format!("failure_threshold = '{secret}'"),
+        format!("failure_threshold = '{secret}, expected {secret}'"),
+        format!("'{secret}' = 1"),
+        format!("[telegram]\n'{secret}' = 1"),
+        format!("['{secret}']\na = 1"),
+        format!("{secret} = 1"),
+        format!("failure_threshold = {secret}"),
+        format!("'{secret}' = 1\n'{secret}' = 2"),
+        format!("site = '{secret}'"),
+        format!("telegram = '{secret}'"),
+        "failure_threshold = 123456".into(),
+        "failure_threshold = -123456".into(),
+    ];
+    for text in misplaced {
+        let error = error_of(&text);
+        assert!(!error.contains("123456") && !error.contains("FAKE"), "{text}\n{error}");
+        assert!(error.contains("line ") || error.contains("failure_threshold"), "{text}\n{error}");
+    }
 }
 
 #[test]
