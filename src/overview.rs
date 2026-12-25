@@ -10,8 +10,6 @@ use crate::probe::Outcome;
 #[cfg(test)]
 mod tests;
 
-const MAX_OUTAGES: usize = 50;
-
 pub struct Overview {
     pub at: Timestamp,
     pub sites: Vec<SiteOverview>,
@@ -21,6 +19,7 @@ pub struct Overview {
 
 pub struct SiteOverview {
     pub label: String,
+    pub address: String,
     pub status: &'static str,
     pub response_time: Option<Duration>,
     /// Response times since the start, oldest first. `None` stands for a failed check.
@@ -49,7 +48,6 @@ impl Overview {
     pub fn new(sites: &[MonitoredSite], now: Timestamp) -> Self {
         let mut outages: Vec<_> = sites.iter().flat_map(outages_of).collect();
         outages.sort_by_key(|outage| std::cmp::Reverse(outage.since));
-        outages.truncate(MAX_OUTAGES);
         Self { at: now, sites: sites.iter().map(|site| site_overview(site, now)).collect(), outages }
     }
 }
@@ -64,6 +62,7 @@ fn site_overview(monitored: &MonitoredSite, now: Timestamp) -> SiteOverview {
     };
     SiteOverview {
         label: monitored.site.label(),
+        address: monitored.site.address(),
         status: monitored.status_name(),
         response_time: last_check.map(|check| check.response_time),
         recent_responses: monitored.recent_responses().collect(),

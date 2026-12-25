@@ -1,5 +1,6 @@
 //! `--once`: a single check of every site.
 
+use std::path::Path;
 use std::sync::mpsc;
 
 use crate::checks::{self, Event, Repeat};
@@ -7,8 +8,10 @@ use crate::clock::Timestamp;
 use crate::config::Config;
 use crate::monitored_site::MonitoredSite;
 use crate::output;
+use crate::overview::Overview;
 use crate::report;
 use crate::state::{self, SavedState};
+use crate::status_page;
 use crate::table;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +27,7 @@ pub enum Summary {
 }
 
 /// Shows the stored statistics but neither changes the state file nor sends notifications.
-pub fn run(config: &Config, format: Format) -> Result<Summary, String> {
+pub fn run(config: &Config, format: Format, html_path: Option<&Path>) -> Result<Summary, String> {
     let mut sites = MonitoredSite::restore_all(config, &mut load_state(config));
     let (sender, events) = mpsc::channel();
     let _running = checks::start(config, Repeat::Once, 0, &sender)?;
@@ -38,6 +41,9 @@ pub fn run(config: &Config, format: Format) -> Result<Summary, String> {
         Format::Table => format!("{now}\n{}\n", table::render(&sites, config.certificate_warning, now)),
         Format::Json => report::render(&sites, now)?,
     })?;
+    if let Some(path) = html_path {
+        status_page::write(path, &Overview::new(&sites, now), config.html_addresses)?;
+    }
     let all_passed = sites.iter().all(MonitoredSite::last_check_passed);
     Ok(if all_passed { Summary::AllPassed } else { Summary::SomeFailed })
 }

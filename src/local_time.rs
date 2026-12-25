@@ -98,12 +98,21 @@ impl LocalTime {
     pub fn day_before(&self) -> Self {
         Self { days_since_epoch: self.days_since_epoch.saturating_sub(1), time: self.time }
     }
+
+    pub fn at(self, time: TimeOfDay) -> Self {
+        Self { time, ..self }
+    }
 }
 
 impl UtcOffset {
     pub fn local_time(self, moment: Timestamp) -> LocalTime {
         let secs = moment.epoch_secs().saturating_add_signed(self.secs);
         LocalTime { days_since_epoch: secs / SECS_PER_DAY, time: TimeOfDay { secs: secs % SECS_PER_DAY } }
+    }
+
+    pub fn timestamp(self, local: LocalTime) -> Timestamp {
+        let secs = local.days_since_epoch * SECS_PER_DAY + local.time.secs;
+        Timestamp::from_epoch_secs(secs.saturating_add_signed(-self.secs))
     }
 
     /// Reads a local date and time such as `2026-12-25 02:30`.

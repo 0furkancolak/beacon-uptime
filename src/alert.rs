@@ -25,6 +25,7 @@ pub enum Kind {
     Slow,
     NormalSpeed,
     Certificate,
+    Summary,
     Test,
     /// Only found in state files of older versions, which did not store the kind.
     #[default]
@@ -40,6 +41,7 @@ impl Kind {
             Self::Slow => "SLOW",
             Self::NormalSpeed => "NORMAL SPEED",
             Self::Certificate => "CERTIFICATE",
+            Self::Summary => "SUMMARY",
             Self::Test => "TEST",
             Self::Unknown => "NOTIFICATION",
         }
@@ -50,7 +52,7 @@ impl Kind {
             Self::Down | Self::Reminder => "🔴",
             Self::Up | Self::NormalSpeed => "🟢",
             Self::Slow | Self::Certificate => "🟡",
-            Self::Test | Self::Unknown => "🔔",
+            Self::Summary | Self::Test | Self::Unknown => "🔔",
         }
     }
 }

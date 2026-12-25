@@ -389,7 +389,7 @@ fn check_expected_text(text: Option<&str>) -> Result<(), String> {
 }
 
 /// A site without a `channels` list uses all of them.
-fn find_channels(names: Option<&[String]>, channels: &[ChannelConfig]) -> Result<Vec<usize>, String> {
+pub fn find_channels(names: Option<&[String]>, channels: &[ChannelConfig]) -> Result<Vec<usize>, String> {
     let Some(names) = names else {
         return Ok((0..channels.len()).collect());
     };

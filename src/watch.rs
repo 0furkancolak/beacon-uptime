@@ -15,6 +15,7 @@ use crate::output::BackgroundOutput;
 use crate::overview::Overview;
 use crate::signals::{self, Signal};
 use crate::state::{LoadError, OpenError, SavedState, StateFile};
+use crate::summary;
 use crate::table;
 use crate::tui::{self, Tui, Update};
 
@@ -24,6 +25,9 @@ mod tests;
 /// A slow site holds back the first table at most this long.
 const FIRST_RESULTS_WAIT: Duration = Duration::from_secs(2);
 const LIVE_SCREEN_INTERVAL: Duration = Duration::from_secs(1);
+/// The live screen is drawn much more often than the file needs to change.
+const LIVE_SCREEN_PAGE_INTERVAL: Duration = Duration::from_secs(5);
+const SUMMARY_CHECK_INTERVAL: Duration = Duration::from_secs(20);
 const CHANGE_GROUPING_TIME: Duration = Duration::from_millis(200);
 /// Outages and notifications are saved at once, statistics at most this much later.
 const STATISTICS_SAVE_DELAY: Duration = Duration::from_secs(60);
@@ -41,6 +45,9 @@ struct Watcher {
     next_table_at: Instant,
     /// `None` while the file is up to date.
     next_save_at: Option<Instant>,
+    last_summary_at: Timestamp,
+    next_page_at: Instant,
+    page_problem: Option<String>,
 }
 
 /// Returns when the user closes the live screen; otherwise the program is stopped with a signal.
@@ -66,7 +73,11 @@ pub fn run(config_path: PathBuf, view: View) -> Result<(), String> {
             View::LiveScreen => Instant::now(),
         },
         next_save_at: None,
+        // The first run has nothing to sum up yet.
+        last_summary_at: state.last_summary_at.unwrap_or_else(Timestamp::now),
         config,
+        next_page_at: Instant::now(),
+        page_problem: None,
         config_path,
         event_sender: sender.clone(),
     };
@@ -150,6 +161,7 @@ impl Watcher {
     fn run(mut self, events: &Receiver<Event>) -> Result<(), String> {
         loop {
             // Saved before they are handed over, so an interruption cannot lose a notification.
+            self.queue_summary_if_due();
             self.save_if_due();
             self.dispatcher.send_due()?;
             self.show_if_due()?;
@@ -166,7 +178,9 @@ impl Watcher {
     fn time_to_next_deadline(&self) -> Duration {
         let others = [self.next_save_at, self.dispatcher.next_hand_over_at()];
         let deadline = others.into_iter().flatten().fold(self.next_table_at, Instant::min);
-        deadline.saturating_duration_since(Instant::now())
+        let time_left = deadline.saturating_duration_since(Instant::now());
+        // Summaries follow the wall clock, which may jump, for example after the computer was asleep.
+        if self.config.summary.is_some() { time_left.min(SUMMARY_CHECK_INTERVAL) } else { time_left }
     }
 
     fn apply(&mut self, event: Event) -> Result<ControlFlow<()>, String> {
@@ -220,6 +234,9 @@ impl Watcher {
         let saved_sites = self.sites.iter().map(MonitoredSite::to_saved).collect();
         let mut state = SavedState::new(saved_sites, Vec::new());
         self.sites = MonitoredSite::restore_all(&config, &mut state);
+        if self.config.summary != config.summary {
+            self.last_summary_at = Timestamp::now();
+        }
         self.config = config;
         self.save_within(Duration::ZERO);
         self.next_table_at = Instant::now() + FIRST_RESULTS_WAIT;
@@ -249,6 +266,18 @@ impl Watcher {
         self.save_within(Duration::ZERO);
     }
 
+    fn queue_summary_if_due(&mut self) {
+        let now = Timestamp::now();
+        let Some(schedule) = self.config.summary.as_ref().filter(|it| it.is_due(self.last_summary_at, now))
+        else {
+            return;
+        };
+        let notification = summary::create(schedule.period, &Overview::new(&self.sites, now));
+        self.dispatcher.queue(&schedule.channel_indices, &notification, self.config.grouping_time);
+        self.last_summary_at = now;
+        self.save_within(Duration::ZERO);
+    }
+
     fn start_phase(&self) -> StartPhase {
         if self.sites.iter().any(MonitoredSite::is_waiting_for_first_result) {
             StartPhase::WaitingForFirstResults
@@ -274,11 +303,31 @@ impl Watcher {
             return;
         };
         let sites = self.sites.iter().map(MonitoredSite::to_saved).collect();
-        let state = SavedState::new(sites, self.dispatcher.pending());
+        let mut state = SavedState::new(sites, self.dispatcher.pending());
+        // Without a schedule nothing is remembered, so a later one does not start with an old period.
+        state.last_summary_at = self.config.summary.as_ref().map(|_| self.last_summary_at);
         if let Err(error) = file.save(&state) {
             self.diagnostics.log(&format!("the state could not be saved: {}", error.kind()));
             self.save_within(STATISTICS_SAVE_DELAY);
         }
+    }
+
+    /// Reports a problem once, not with every attempt.
+    fn write_status_page(&mut self, now: Timestamp) {
+        let Some(page) = self.config.status_page.as_ref().filter(|_| self.next_page_at <= Instant::now())
+        else {
+            return;
+        };
+        let problem = page.write(&Overview::new(&self.sites, now)).err();
+        if let Some(problem) = problem.as_ref().filter(|_| self.page_problem != problem) {
+            self.diagnostics.log(problem);
+        }
+        self.page_problem = problem;
+        self.next_page_at = Instant::now()
+            + match self.display {
+                Display::Tables(_) => Duration::ZERO,
+                Display::LiveScreen(_) => LIVE_SCREEN_PAGE_INTERVAL,
+            };
     }
 
     fn show_if_due(&mut self) -> Result<(), String> {
@@ -286,6 +335,7 @@ impl Watcher {
             return Ok(());
         }
         let now = Timestamp::now();
+        self.write_status_page(now);
         match &self.display {
             Display::Tables(screen) => {
                 self.next_table_at = Instant::now() + self.config.table_interval;

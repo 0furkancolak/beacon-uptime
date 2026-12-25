@@ -22,7 +22,7 @@ pub fn merge_similar(notifications: &[Notification]) -> Vec<Notification> {
 fn is_about_sites(kind: Kind) -> bool {
     match kind {
         Kind::Down | Kind::Up | Kind::Reminder | Kind::Slow | Kind::NormalSpeed | Kind::Certificate => true,
-        Kind::Test | Kind::Unknown => false,
+        Kind::Summary | Kind::Test | Kind::Unknown => false,
     }
 }
 

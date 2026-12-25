@@ -22,6 +22,7 @@ fn day_and_time_follow_the_offset() {
     let local = offset("+03:00").local_time(moment);
     assert_eq!((local.weekday(), local.time), (Weekday::Friday, "01:15".parse().unwrap()));
     assert_eq!(local.day_before().weekday(), Weekday::Thursday);
+    assert_eq!(offset("+03:00").timestamp(local), moment);
 }
 
 #[test]

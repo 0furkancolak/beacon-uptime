@@ -1,4 +1,5 @@
 mod alert;
+mod atomic_file;
 mod certificate;
 mod channel;
 mod check_config;
@@ -31,6 +32,8 @@ mod show_history;
 mod signals;
 mod slowness;
 mod state;
+mod status_page;
+mod summary;
 mod table;
 mod test_notify;
 mod tls;
@@ -62,9 +65,9 @@ fn run() -> Result<ExitCode, String> {
         Command::Watch(path, view) => watch::run(path, view)?,
         Command::CheckConfig(path) => check_config::run(&path)?,
         Command::Launchd(path) => launchd::run(&path)?,
-        Command::CheckOnce(path, format) => {
-            let config = Config::load(&path)?;
-            if once::run(&config, format)? == once::Summary::SomeFailed {
+        Command::CheckOnce { config_path, format, html_path } => {
+            let config = Config::load(&config_path)?;
+            if once::run(&config, format, html_path.as_deref())? == once::Summary::SomeFailed {
                 return Ok(ExitCode::from(EXIT_FAILED));
             }
         }

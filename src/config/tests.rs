@@ -332,3 +332,20 @@ fn unclear_maintenance_is_refused() {
         assert!(error.contains(expected) && error.contains("maintenance number 1"), "{maintenance}\n{error}");
     }
 }
+
+#[test]
+fn unclear_summaries_are_refused() {
+    let summary = |fields: &str| parse(&format!("{MINIMAL_SITE}\n[summary]\n{fields}\n"));
+    assert!(summary("every = 'day'\nat = '09:00'").unwrap().summary.is_some());
+    assert!(summary("every = 'week'\nat = '09:00'\nweekday = 'monday'").is_ok());
+    let refused = [
+        ("every = 'week'\nat = '09:00'", "weekday is missing"),
+        ("every = 'day'\nat = '09:00'\nweekday = 'monday'", "needs every"),
+        ("every = 'day'\nat = '9'", "summary.at must look like"),
+        ("every = 'day'\nat = '09:00'\nchannels = ['x']", "does not exist"),
+    ];
+    for (fields, expected) in refused {
+        let error = summary(fields).unwrap_err();
+        assert!(error.contains(expected), "{fields}\n{error}");
+    }
+}

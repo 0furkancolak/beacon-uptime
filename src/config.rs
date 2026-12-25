@@ -13,10 +13,13 @@ use ureq::http::uri::Authority;
 
 use crate::local_time::UtcOffset;
 use crate::secret::EnvVariable;
+use crate::status_page::{Addresses, StatusPage};
+use crate::summary::SummarySchedule;
 
 mod channel;
 mod maintenance;
 mod site;
+mod summary;
 mod toml_error;
 
 pub use channel::{
@@ -26,6 +29,7 @@ use channel::{RawChannel, RawTelegram};
 use maintenance::RawMaintenance;
 use site::RawSite;
 pub use site::{ExpectedJson, HttpTarget, RequestBody, Site, Target};
+use summary::RawSummary;
 
 #[cfg(test)]
 mod tests;
@@ -55,6 +59,10 @@ pub struct Config {
     pub state_path: Option<PathBuf>,
     /// `None` if certificates are not to be watched.
     pub certificate_warning: Option<Duration>,
+    pub html_addresses: Addresses,
+    /// `None` if no page is to be kept up to date while watching.
+    pub status_page: Option<StatusPage>,
+    pub summary: Option<SummarySchedule>,
     pub sites: Vec<Site>,
 }
 
@@ -88,6 +96,10 @@ struct RawConfig {
     #[serde(default = "default_save_state")]
     save_state: bool,
     state_file: Option<PathBuf>,
+    html_file: Option<PathBuf>,
+    #[serde(default)]
+    html_show_addresses: bool,
+    summary: Option<RawSummary>,
     #[serde(default)]
     telegram: RawTelegram,
     #[serde(default, rename = "channel")]
@@ -150,6 +162,9 @@ impl Config {
         };
         let mut sites = site::validate(raw.sites, directory, &channels)?;
         maintenance::assign(raw.maintenance, utc_offset, &mut sites)?;
+        let schedule = |raw| summary::validate(raw, utc_offset, &channels);
+        let summary = raw.summary.map(schedule).transpose()?;
+        let addresses = if raw.html_show_addresses { Addresses::Shown } else { Addresses::Hidden };
         let warning_days = Some(raw.certificate_warning_days).filter(|days| *days > 0);
         Ok(Self {
             rules: Rules {
@@ -162,6 +177,9 @@ impl Config {
             table_interval: Duration::from_secs(raw.table_interval_secs),
             state_path: raw.save_state.then_some(state_path),
             certificate_warning: warning_days.map(|days| Duration::from_secs(days * SECS_PER_DAY)),
+            status_page: raw.html_file.map(|file| StatusPage { path: directory.join(file), addresses }),
+            html_addresses: addresses,
+            summary,
             sites,
             channels,
         })

@@ -7,6 +7,7 @@ use crate::clock::Timestamp;
 fn site(label: &str, status: &'static str) -> SiteOverview {
     SiteOverview {
         label: label.into(),
+        address: "https://example.com/".into(),
         status,
         response_time: Some(Duration::from_millis(42)),
         recent_responses: vec![Some(Duration::from_millis(10)), None, Some(Duration::from_millis(80))],

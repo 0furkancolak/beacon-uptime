@@ -1,13 +1,13 @@
 //! Keeps outages, statistics and unsent notifications on disk across restarts.
 
-use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::alert::Notification;
+use crate::atomic_file::{self, sibling};
 use crate::clock::Timestamp;
 use crate::config::DEFAULT_CHANNEL;
 use crate::daily::DailyHistory;
@@ -26,6 +26,8 @@ pub struct SavedState {
     version: u32,
     pub sites: Vec<SavedSite>,
     pub pending_notifications: Vec<PendingNotification>,
+    #[serde(default)]
+    pub last_summary_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,7 +61,7 @@ pub struct SavedSite {
 
 impl SavedState {
     pub fn new(sites: Vec<SavedSite>, pending_notifications: Vec<PendingNotification>) -> Self {
-        Self { version: FORMAT_VERSION, sites, pending_notifications }
+        Self { version: FORMAT_VERSION, sites, pending_notifications, last_summary_at: None }
     }
 
     pub fn empty() -> Self {
@@ -133,19 +135,7 @@ impl StateFile {
         fs::rename(&self.path, sibling(&self.path, "corrupt"))
     }
 
-    /// Replaces the file in one step, so an interruption leaves either the old or the new state.
     pub fn save(&self, state: &SavedState) -> io::Result<()> {
-        let temporary_path = sibling(&self.path, "tmp");
-        let mut file = File::create(&temporary_path)?;
-        file.write_all(&serde_json::to_vec(state)?)?;
-        file.sync_all()?;
-        fs::rename(&temporary_path, &self.path)
+        atomic_file::replace(&self.path, &serde_json::to_vec(state)?)
     }
-}
-
-fn sibling(path: &Path, extension: &str) -> PathBuf {
-    let mut name = OsString::from(path);
-    name.push(".");
-    name.push(extension);
-    PathBuf::from(name)
 }

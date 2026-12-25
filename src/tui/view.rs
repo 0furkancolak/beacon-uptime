@@ -17,6 +17,7 @@ use crate::overview::{OutageOverview, Overview, SiteOverview, format_percent, fo
 mod tests;
 
 const MAX_MESSAGES: usize = 200;
+const MAX_OUTAGES: usize = 50;
 const GRAPH_WIDTH: usize = 30;
 const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const FAILED_CHECK: char = '×';
@@ -85,9 +86,12 @@ impl View {
 
     fn draw_outages(&self, frame: &mut Frame, area: Rect) {
         let lines: Vec<String> = match &self.overview {
-            Some(overview) if !overview.outages.is_empty() => {
-                overview.outages.iter().map(|outage| outage_line(outage, overview)).collect()
-            }
+            Some(overview) if !overview.outages.is_empty() => overview
+                .outages
+                .iter()
+                .take(MAX_OUTAGES)
+                .map(|outage| outage_line(outage, overview))
+                .collect(),
             _ => vec!["none recorded".into()],
         };
         frame.render_widget(List::new(lines).block(Block::bordered().title(" Recent outages ")), area);
