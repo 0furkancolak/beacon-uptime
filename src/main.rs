@@ -35,6 +35,7 @@ mod state;
 mod status_page;
 mod summary;
 mod table;
+mod terminal;
 mod test_notify;
 mod tls;
 mod tui;

@@ -8,6 +8,7 @@ use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
 use crate::checks::Event;
+use crate::terminal::AttachedTerminals;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
@@ -24,10 +25,12 @@ pub struct StopSignal {
 pub fn listen(events: Sender<Event>) -> Result<(), String> {
     let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])
         .map_err(|error| format!("cannot listen for signals: {}", error.kind()))?;
+    let started_with = AttachedTerminals::now();
     thread::spawn(move || {
         for number in signals.forever() {
             let signal = match number {
-                SIGHUP => Signal::ReloadConfiguration,
+                // A closed terminal window sends the same signal as a reload request.
+                SIGHUP if AttachedTerminals::now() == started_with => Signal::ReloadConfiguration,
                 _ => Signal::Stop(StopSignal { number }),
             };
             if events.send(Event::Signal(signal)).is_err() {

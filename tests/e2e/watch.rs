@@ -179,7 +179,7 @@ fn table_count(program: &Program) -> usize {
     program.output().matches("SITE ").count()
 }
 
-fn with_rare_tables(config: String) -> String {
+pub fn with_rare_tables(config: String) -> String {
     config.replace("table_interval_secs = 1", "table_interval_secs = 3600")
 }
 

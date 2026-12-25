@@ -3,6 +3,8 @@
 mod certificate;
 mod channels;
 mod check_once;
+#[cfg(target_os = "macos")]
+mod macos;
 mod many_sites;
 mod operation;
 mod outage_history;
