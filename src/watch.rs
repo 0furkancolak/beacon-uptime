@@ -7,13 +7,11 @@ use crate::alert::Notification;
 use crate::checks::{self, Event, Repeat};
 use crate::clock::Timestamp;
 use crate::config::Config;
+use crate::dispatcher::Dispatcher;
 use crate::monitored_site::{Change, MonitoredSite};
-use crate::notifier::Notifier;
-use crate::outbox::{Added, Outbox};
 use crate::output::BackgroundOutput;
 use crate::state::{LoadError, OpenError, SavedState, StateFile};
 use crate::table;
-use crate::telegram::{Credentials, TelegramClient};
 
 #[cfg(test)]
 mod tests;
@@ -27,8 +25,7 @@ const STATISTICS_SAVE_DELAY: Duration = Duration::from_secs(60);
 struct Watcher {
     config: Config,
     sites: Vec<MonitoredSite>,
-    outbox: Outbox,
-    notifier: Notifier,
+    dispatcher: Dispatcher,
     state_file: Option<StateFile>,
     screen: BackgroundOutput,
     diagnostics: BackgroundOutput,
@@ -38,17 +35,16 @@ struct Watcher {
 }
 
 /// Returns only on an error; the program is normally stopped with Ctrl+C.
-pub fn run(config: Config, credentials: Credentials) -> Result<(), String> {
+pub fn run(config: Config) -> Result<(), String> {
     let diagnostics = BackgroundOutput::stderr();
     let state_file = open_state_file(&config, &diagnostics)?;
     let mut state = load_state(state_file.as_ref(), &diagnostics);
     let sites = MonitoredSite::restore_all(&config, &mut state);
 
     let (sender, events) = mpsc::channel();
-    let telegram = TelegramClient::new(&config.telegram_base_url, credentials);
+    let dispatcher = Dispatcher::start(&config.channels, state.pending_notifications, &sender, &diagnostics)?;
     let watcher = Watcher {
-        outbox: Outbox::restore(state.pending_notifications),
-        notifier: Notifier::start(telegram, sender.clone(), diagnostics.clone()),
+        dispatcher,
         sites,
         state_file,
         screen: BackgroundOutput::stdout(),
@@ -57,7 +53,7 @@ pub fn run(config: Config, credentials: Credentials) -> Result<(), String> {
         next_save_at: None,
         config,
     };
-    watcher.log_start();
+    watcher.diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", watcher.sites.len()));
     checks::start(&watcher.config, Repeat::Forever, &sender);
     watcher.run(&events)
 }
@@ -95,20 +91,11 @@ fn load_state(file: Option<&StateFile>, diagnostics: &BackgroundOutput) -> Saved
 }
 
 impl Watcher {
-    fn log_start(&self) {
-        self.diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", self.sites.len()));
-        let waiting = self.outbox.waiting().count();
-        if waiting > 0 {
-            self.diagnostics
-                .log(&format!("{waiting} notification(s) from the last run are still to be sent"));
-        }
-    }
-
     fn run(mut self, events: &Receiver<Event>) -> Result<(), String> {
         loop {
             // Saved before they are handed over, so an interruption cannot lose a notification.
             self.save_if_due();
-            self.notifier.send(self.outbox.hand_over_new())?;
+            self.dispatcher.send_queued()?;
             self.print_table_if_due()?;
 
             let first_event = events.recv_timeout(self.time_to_next_deadline()).ok();
@@ -129,16 +116,18 @@ impl Watcher {
             Event::Checked { site_index, result } => {
                 let (change, notification) = self.sites[site_index].record_check(result);
                 self.save_within(STATISTICS_SAVE_DELAY);
-                notification.into_iter().for_each(|notification| self.queue(notification));
+                if let Some(notification) = notification {
+                    self.queue(site_index, &notification);
+                }
                 if let Some(delay) = table_delay(change, self.start_phase()) {
                     self.next_table_at = self.next_table_at.min(Instant::now() + delay);
                 }
             }
             Event::CertificateRead { site_index, expiry } => self.apply_certificate(site_index, expiry),
-            Event::NotificationDelivered => {
-                if let Some(Notification { summary, .. }) = self.outbox.confirm_oldest() {
+            Event::NotificationDelivered { channel_index } => {
+                if let Some(delivered) = self.dispatcher.confirm(channel_index) {
                     self.save_now();
-                    self.diagnostics.log(&format!("notification sent: {summary}"));
+                    self.dispatcher.log_delivery(&delivered);
                 }
             }
         }
@@ -149,8 +138,9 @@ impl Watcher {
         let warning_period = self.config.certificate_warning.unwrap_or_default();
         match expiry {
             Ok(expires_at) => {
-                let warning = site.record_certificate(expires_at, Timestamp::now(), warning_period);
-                warning.into_iter().for_each(|notification| self.queue(notification));
+                if let Some(warning) = site.record_certificate(expires_at, Timestamp::now(), warning_period) {
+                    self.queue(site_index, &warning);
+                }
             }
             Err(reason) => {
                 let name = &site.site.name;
@@ -159,11 +149,8 @@ impl Watcher {
         }
     }
 
-    fn queue(&mut self, notification: Notification) {
-        let summary = notification.summary.clone();
-        if self.outbox.add(notification) == Added::DroppedBecauseFull {
-            self.diagnostics.log(&format!("notification dropped, too many are waiting: {summary}"));
-        }
+    fn queue(&mut self, site_index: usize, notification: &Notification) {
+        self.dispatcher.queue(&self.sites[site_index].site.channel_indices, notification);
         self.save_within(Duration::ZERO);
     }
 
@@ -192,7 +179,7 @@ impl Watcher {
             return;
         };
         let sites = self.sites.iter().map(MonitoredSite::to_saved).collect();
-        let state = SavedState::new(sites, self.outbox.waiting().cloned().collect());
+        let state = SavedState::new(sites, self.dispatcher.pending());
         if let Err(error) = file.save(&state) {
             self.diagnostics.log(&format!("the state could not be saved: {}", error.kind()));
             self.save_within(STATISTICS_SAVE_DELAY);

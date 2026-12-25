@@ -62,6 +62,6 @@ fn record(sites: &mut [MonitoredSite], event: Event) {
         Event::CertificateRead { site_index, expiry } => {
             sites[site_index].certificate_expires_at = expiry.ok();
         }
-        Event::NotificationDelivered => {}
+        Event::NotificationDelivered { .. } => {}
     }
 }

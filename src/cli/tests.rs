@@ -35,3 +35,14 @@ fn invalid_arguments_are_rejected() {
     assert!(parse_args(&["--twice", "a.toml"]).unwrap_err().contains("unknown option"));
     assert!(parse_args(&["a.toml", "b.toml"]).unwrap_err().contains("only one"));
 }
+
+#[test]
+fn test_notify_takes_an_optional_channel() {
+    let command = |channel: Option<&str>| {
+        Ok(Command::TestNotify { config_path: "a.toml".into(), channel: channel.map(String::from) })
+    };
+    assert_eq!(parse_args(&["test-notify", "a.toml"]), command(None));
+    assert_eq!(parse_args(&["test-notify", "a.toml", "ops"]), command(Some("ops")));
+    assert!(parse_args(&["test-notify"]).is_err());
+    assert!(parse_args(&["test-notify", "a.toml", "--json"]).is_err());
+}

@@ -24,6 +24,8 @@ pub enum Reply {
 #[derive(Clone)]
 pub struct Request {
     pub path: String,
+    /// Header lines in lower case.
+    pub headers: Vec<String>,
     pub body: String,
 }
 
@@ -112,22 +114,18 @@ fn read_request(stream: &TcpStream) -> Request {
     reader.read_line(&mut request_line).unwrap();
     let path = request_line.split(' ').nth(1).unwrap_or_default().to_owned();
 
-    let mut body = vec![0; read_content_length(&mut reader)];
+    let headers = read_headers(&mut reader);
+    let mut body = vec![0; content_length(&headers)];
     reader.read_exact(&mut body).unwrap();
-    Request { path, body: String::from_utf8(body).unwrap() }
+    Request { path, headers, body: String::from_utf8(body).unwrap() }
 }
 
-fn read_content_length(reader: &mut impl BufRead) -> usize {
-    let mut content_length = 0;
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        let line = line.trim().to_ascii_lowercase();
-        if line.is_empty() {
-            return content_length;
-        }
-        if let Some(value) = line.strip_prefix("content-length:") {
-            content_length = value.trim().parse().unwrap();
-        }
-    }
+fn read_headers(reader: &mut impl BufRead) -> Vec<String> {
+    let lines = reader.lines().map(|line| line.unwrap().to_ascii_lowercase());
+    lines.take_while(|line| !line.is_empty()).collect()
+}
+
+fn content_length(headers: &[String]) -> usize {
+    let value = headers.iter().find_map(|header| header.strip_prefix("content-length:"));
+    value.map_or(0, |value| value.trim().parse().unwrap())
 }

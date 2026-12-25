@@ -1,4 +1,4 @@
-//! Texts of the Telegram notifications.
+//! What notifications say.
 
 use std::time::Duration;
 
@@ -15,8 +15,24 @@ const SECS_PER_MINUTE: u64 = 60;
 const SECS_PER_HOUR: u64 = 60 * SECS_PER_MINUTE;
 const SECS_PER_DAY: u64 = 24 * SECS_PER_HOUR;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Down,
+    Up,
+    Certificate,
+    Test,
+    /// Only found in state files of older versions, which did not store the kind.
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Notification {
+    #[serde(default)]
+    pub kind: Kind,
+    #[serde(default)]
+    pub site: Option<String>,
     /// Names the event in the log, for example "DOWN shop".
     pub summary: String,
     pub text: String,
@@ -26,6 +42,8 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
     let Site { name, url, .. } = site;
     match transition {
         Transition::WentDown { failures, reason, since } => Notification {
+            kind: Kind::Down,
+            site: Some(name.clone()),
             summary: format!("DOWN {name}"),
             text: format!(
                 "🔴 DOWN: {name}\n{url}\n{reason} ({})\nFailing since {since}",
@@ -33,6 +51,8 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
             ),
         },
         Transition::Recovered { since, at } => Notification {
+            kind: Kind::Up,
+            site: Some(name.clone()),
             summary: format!("UP {name}"),
             text: format!(
                 "🟢 UP: {name}\n{url}\nRecovered at {at}\nDowntime: {}",
@@ -45,11 +65,22 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
 pub fn for_certificate(site: &Site, expires_at: Timestamp, now: Timestamp) -> Notification {
     let Site { name, url, .. } = site;
     Notification {
+        kind: Kind::Certificate,
+        site: Some(name.clone()),
         summary: format!("CERTIFICATE {name}"),
         text: format!(
             "🟡 CERTIFICATE: {name}\n{url}\nExpires {}, at {expires_at}",
             format_days_left(expires_at, now)
         ),
+    }
+}
+
+pub fn for_test(now: Timestamp) -> Notification {
+    Notification {
+        kind: Kind::Test,
+        site: None,
+        summary: "TEST".into(),
+        text: format!("🔔 TEST: beacon-uptime can reach this channel.\nSent at {now}"),
     }
 }
 

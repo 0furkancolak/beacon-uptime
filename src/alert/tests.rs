@@ -10,7 +10,7 @@ fn since() -> Timestamp {
 #[test]
 fn down_message_has_the_reason_and_the_count() {
     let transition = Transition::WentDown { failures: 3, reason: "timed out".into(), since: since() };
-    let Notification { summary, text } = for_transition(&Site::example(), &transition);
+    let Notification { summary, text, .. } = for_transition(&Site::example(), &transition);
     assert_eq!(summary, "DOWN home");
     assert_eq!(
         text,
@@ -29,7 +29,7 @@ fn a_single_failure_is_not_plural() {
 fn recovery_message_has_the_downtime() {
     let transition =
         Transition::Recovered { since: since(), at: Timestamp::from_epoch_secs(SINCE_SECS + 125) };
-    let Notification { summary, text } = for_transition(&Site::example(), &transition);
+    let Notification { summary, text, .. } = for_transition(&Site::example(), &transition);
     assert_eq!(summary, "UP home");
     assert_eq!(
         text,
@@ -49,7 +49,7 @@ fn durations_use_the_two_largest_units() {
 fn certificate_message_has_the_date_and_the_days_left() {
     const DAY_SECS: u64 = 24 * 60 * 60;
     let now = Timestamp::from_epoch_secs(SINCE_SECS - 5 * DAY_SECS - 1);
-    let Notification { summary, text } = for_certificate(&Site::example(), since(), now);
+    let Notification { summary, text, .. } = for_certificate(&Site::example(), since(), now);
     assert_eq!(summary, "CERTIFICATE home");
     assert!(text.ends_with("\nExpires in 5 days, at 2026-12-24 22:24:05 UTC"), "{text}");
     assert_eq!(format_days_left(since(), Timestamp::from_epoch_secs(SINCE_SECS - DAY_SECS)), "in 1 day");

@@ -1,9 +1,11 @@
 mod alert;
 mod certificate;
+mod channel;
 mod checks;
 mod cli;
 mod clock;
 mod config;
+mod dispatcher;
 mod health;
 mod history;
 mod http;
@@ -14,9 +16,10 @@ mod outbox;
 mod output;
 mod probe;
 mod report;
+mod secret;
 mod state;
 mod table;
-mod telegram;
+mod test_notify;
 mod tls;
 mod watch;
 
@@ -24,9 +27,8 @@ use std::process::ExitCode;
 
 use cli::Command;
 use config::Config;
-use telegram::Credentials;
 
-const EXIT_SITE_FAILED: u8 = 1;
+const EXIT_FAILED: u8 = 1;
 const EXIT_PROGRAM_ERROR: u8 = 2;
 
 fn main() -> ExitCode {
@@ -43,15 +45,17 @@ fn run() -> Result<ExitCode, String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => output::print(cli::USAGE)?,
         Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,
-        Command::Watch(path) => {
-            let config = Config::load(&path)?;
-            let credentials = Credentials::from_env()?;
-            watch::run(config, credentials)?;
-        }
+        Command::Watch(path) => watch::run(Config::load(&path)?)?,
         Command::CheckOnce(path, format) => {
             let config = Config::load(&path)?;
             if once::run(&config, format)? == once::Summary::SomeFailed {
-                return Ok(ExitCode::from(EXIT_SITE_FAILED));
+                return Ok(ExitCode::from(EXIT_FAILED));
+            }
+        }
+        Command::TestNotify { config_path, channel } => {
+            let config = Config::load(&config_path)?;
+            if test_notify::run(&config, channel.as_deref())? == test_notify::Summary::SomeFailed {
+                return Ok(ExitCode::from(EXIT_FAILED));
             }
         }
     }

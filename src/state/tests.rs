@@ -30,7 +30,10 @@ fn sample_state() -> SavedState {
         history: History::default(),
         warned_certificates: vec![since],
     };
-    SavedState::new(vec![site], vec![Notification { summary: "DOWN home".into(), text: "x".into() }])
+    let notification =
+        Notification { summary: "DOWN home".into(), text: "x".into(), ..Notification::default() };
+    let pending = PendingNotification { channel: "ops".into(), notification };
+    SavedState::new(vec![site], vec![pending])
 }
 
 #[test]
@@ -83,4 +86,20 @@ fn a_site_with_another_url_is_not_restored() {
     let mut state = sample_state();
     assert!(state.take_site("home", "https://example.org/").is_none());
     assert!(state.take_site("home", "https://example.com/").is_some());
+}
+
+/// Written by the first version that kept its state.
+const FIRST_VERSION_STATE: &str = r#"{"version":1,"sites":[{"name":"shop","url":"http://127.0.0.1/health",
+    "outage":{"since":1798154659,"consecutive_failures":3},
+    "history":[{"start":1798154100,"checks":6,"passed":3,"passed_total_ms":6}],"warned_certificates":[]}],
+    "pending_notifications":[{"summary":"DOWN shop","text":"x"}]}"#;
+
+#[test]
+fn state_files_of_the_first_version_are_still_read() {
+    let directory = TestDirectory::new("first-version");
+    fs::write(directory.state_path(), FIRST_VERSION_STATE).unwrap();
+    let mut state = load(&directory.state_path()).unwrap();
+    assert_eq!(state.pending_notifications[0].channel, "telegram");
+    let site = state.take_site("shop", "http://127.0.0.1/health").unwrap();
+    assert_eq!(site.outage.unwrap().consecutive_failures, 3);
 }

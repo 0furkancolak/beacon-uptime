@@ -1,13 +1,13 @@
-//! Delivers notifications on its own thread, so a Telegram outage never delays the site checks.
+//! Delivers the notifications of one channel on its own thread, so an outage there delays nothing else.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
 use crate::alert::Notification;
+use crate::channel::{Client, SendError};
 use crate::checks::Event;
 use crate::output::BackgroundOutput;
-use crate::telegram::{SendError, TelegramClient};
 
 #[cfg(test)]
 mod tests;
@@ -20,56 +20,67 @@ pub struct Notifier {
     queue: Sender<Notification>,
 }
 
+struct Courier {
+    channel_index: usize,
+    client: Client,
+    events: Sender<Event>,
+    diagnostics: BackgroundOutput,
+}
+
 impl Notifier {
     /// Reports every delivery as an event, in the order the notifications were sent here.
-    pub fn start(client: TelegramClient, events: Sender<Event>, diagnostics: BackgroundOutput) -> Self {
+    pub fn start(
+        channel_index: usize,
+        client: Client,
+        events: Sender<Event>,
+        diagnostics: BackgroundOutput,
+    ) -> Self {
         let (queue, notifications) = mpsc::channel();
-        thread::spawn(move || deliver_all(&client, &notifications, &events, &diagnostics));
+        let courier = Courier { channel_index, client, events, diagnostics };
+        thread::spawn(move || courier.deliver_all(&notifications));
         Self { queue }
     }
 
     pub fn send(&self, notifications: Vec<Notification>) -> Result<(), String> {
         for notification in notifications {
-            self.queue.send(notification).map_err(|_| "the notification thread stopped")?;
+            self.queue.send(notification).map_err(|_| "a notification thread stopped")?;
         }
         Ok(())
     }
 }
 
-fn deliver_all(
-    client: &TelegramClient,
-    notifications: &Receiver<Notification>,
-    events: &Sender<Event>,
-    diagnostics: &BackgroundOutput,
-) {
-    for notification in notifications {
-        deliver(client, &notification, diagnostics);
-        if events.send(Event::NotificationDelivered).is_err() {
-            return;
+impl Courier {
+    fn deliver_all(&self, notifications: &Receiver<Notification>) {
+        for notification in notifications {
+            self.deliver(&notification);
+            let delivered = Event::NotificationDelivered { channel_index: self.channel_index };
+            if self.events.send(delivered).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Retries until the notification is accepted, which also keeps notifications in order.
+    fn deliver(&self, notification: &Notification) {
+        let summary = &notification.summary;
+        let mut backoff = Backoff::new();
+        while let Err(error) = self.client.send(notification) {
+            let delay = backoff.delay_after(&error);
+            let reason = describe(&error);
+            self.diagnostics
+                .log(&format!("notification failed: {summary}: {reason}; retrying in {}s", delay.as_secs()));
+            thread::sleep(delay);
         }
     }
 }
 
-/// Retries until Telegram accepts the notification, which also keeps notifications in order.
-fn deliver(client: &TelegramClient, notification: &Notification, diagnostics: &BackgroundOutput) {
-    let summary = &notification.summary;
-    let mut backoff = Backoff::new();
-    while let Err(error) = client.send(&notification.text) {
-        let delay = backoff.delay_after(&error);
-        let reason = describe(&error);
-        diagnostics
-            .log(&format!("notification failed: {summary}: {reason}; retrying in {}s", delay.as_secs()));
-        thread::sleep(delay);
-    }
-}
-
-fn describe(error: &SendError) -> String {
+pub fn describe(error: &SendError) -> String {
     match error {
         SendError::Temporary(reason) => reason.clone(),
-        SendError::RateLimited { .. } => "Telegram asked to slow down".into(),
-        SendError::Rejected { status, advice } => {
-            format!("Telegram rejected it with HTTP {status}, {advice}")
+        SendError::RateLimited { retry_after } => {
+            format!("the channel asked to wait {}s", retry_after.as_secs())
         }
+        SendError::Rejected { status, advice } => format!("rejected with HTTP {status}, {advice}"),
     }
 }
 

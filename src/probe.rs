@@ -33,7 +33,7 @@ pub struct Probe {
 
 impl Probe {
     pub fn new(site: Site) -> Self {
-        Self { agent: http::new_agent(site.timeout, &site.trusted_roots), site }
+        Self { agent: http::new_agent(site.timeout, &site.trusted_roots, http::Redirects::Return), site }
     }
 
     pub fn check(&self) -> CheckResult {

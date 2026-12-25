@@ -12,7 +12,7 @@ use crate::probe::{CheckResult, Outcome, Probe};
 pub enum Event {
     Checked { site_index: usize, result: CheckResult },
     CertificateRead { site_index: usize, expiry: Result<Timestamp, String> },
-    NotificationDelivered,
+    NotificationDelivered { channel_index: usize },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

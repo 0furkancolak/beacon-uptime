@@ -52,11 +52,11 @@ impl Program {
     }
 
     pub fn start_from_file(config_path: &Path, token: &str, chat_id: &str) -> Self {
-        let mut child = watch_command(config_path, token, chat_id)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+        Self::spawn(&mut watch_command(config_path, token, chat_id))
+    }
+
+    pub fn spawn(command: &mut Command) -> Self {
+        let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let output = Arc::new(Mutex::new(Vec::new()));
         collect(child.stdout.take().unwrap(), &output);
         collect(child.stderr.take().unwrap(), &output);

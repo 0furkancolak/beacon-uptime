@@ -3,7 +3,7 @@
 //! The library's messages repeat values and unknown keys, either of which could be a token pasted into
 //! the wrong place. Only texts that come from this program's own field definitions are passed on.
 
-const FIELD_NAMES: [&str; 15] = [
+const FIELD_NAMES: &[&str] = &[
     "failure_threshold",
     "table_interval_secs",
     "telegram",
@@ -19,6 +19,12 @@ const FIELD_NAMES: [&str; 15] = [
     "save_state",
     "state_file",
     "ca_file",
+    "channel",
+    "channels",
+    "type",
+    "url_env",
+    "token_env",
+    "chat_id_env",
 ];
 
 pub fn describe(text: &str, error: &toml::de::Error) -> String {
@@ -50,5 +56,5 @@ fn describe_problem(library_message: &str, field: Option<&str>) -> String {
 
 fn known_field(line: &str) -> Option<&'static str> {
     let (key, _) = line.split_once('=')?;
-    FIELD_NAMES.into_iter().find(|field| *field == key.trim())
+    FIELD_NAMES.iter().copied().find(|field| *field == key.trim())
 }

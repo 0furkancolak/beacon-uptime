@@ -1,4 +1,4 @@
-//! Notifications that Telegram has not accepted yet, oldest first.
+//! Notifications that a channel has not accepted yet, oldest first.
 
 use std::collections::VecDeque;
 
@@ -23,8 +23,8 @@ pub enum Added {
 }
 
 impl Outbox {
-    pub fn restore(notifications: Vec<Notification>) -> Self {
-        Self { waiting: notifications.into_iter().take(CAPACITY).collect(), handed_over: 0 }
+    pub fn restore(notifications: impl Iterator<Item = Notification>) -> Self {
+        Self { waiting: notifications.take(CAPACITY).collect(), handed_over: 0 }
     }
 
     pub fn add(&mut self, notification: Notification) -> Added {

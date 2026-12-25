@@ -14,6 +14,13 @@ fn parse(text: &str) -> Result<Config, String> {
     Config::parse(text, Path::new("/etc/beacon/sites.toml"))
 }
 
+fn telegram_base_url(config: &Config) -> &str {
+    match &config.channels[0].kind {
+        ChannelKind::Telegram(settings) => &settings.base_url,
+        ChannelKind::Webhook(_) => panic!("not a telegram channel"),
+    }
+}
+
 fn error_of(text: &str) -> String {
     parse(text).unwrap_err()
 }
@@ -27,7 +34,9 @@ fn omitted_fields_get_defaults() {
     let config = parse(MINIMAL_SITE).unwrap();
     assert_eq!(config.failure_threshold, 3);
     assert_eq!(config.table_interval, Duration::from_secs(60));
-    assert_eq!(config.telegram_base_url, "https://api.telegram.org");
+    assert_eq!(telegram_base_url(&config), "https://api.telegram.org");
+    assert_eq!(config.channels[0].name, DEFAULT_CHANNEL);
+    assert_eq!(config.sites[0].channel_indices, [0]);
     let site = &config.sites[0];
     assert_eq!(site.interval, Duration::from_secs(60));
     assert_eq!(site.timeout, Duration::from_secs(10));
@@ -54,7 +63,7 @@ fn every_field_is_read() {
     let config = parse(text).unwrap();
     assert_eq!(config.failure_threshold, 5);
     assert_eq!(config.table_interval, Duration::from_secs(7));
-    assert_eq!(config.telegram_base_url, "http://127.0.0.1:9000");
+    assert_eq!(telegram_base_url(&config), "http://127.0.0.1:9000");
     let site = &config.sites[0];
     assert_eq!((site.name.as_str(), site.url.as_str()), ("api", "http://localhost:8080/health"));
     assert_eq!(site.interval, Duration::from_secs(15));
@@ -104,14 +113,40 @@ fn unusable_urls_are_rejected() {
 }
 
 #[test]
-fn telegram_base_url_must_protect_the_token() {
-    assert!(check_telegram_base_url("https://api.telegram.org").is_ok());
-    assert!(check_telegram_base_url("http://127.0.0.1:80").is_ok());
-    assert!(check_telegram_base_url("http://[::1]:80").is_ok());
-    assert!(check_telegram_base_url("http://localhost:80").is_ok());
-    assert!(check_telegram_base_url("http://example.com").unwrap_err().contains("https://"));
-    assert!(check_telegram_base_url("http://127.0.0.1.example.com").is_err());
-    assert!(check_telegram_base_url("https://example.com/?a=b").is_err());
+fn urls_with_secrets_must_not_be_readable_on_the_network() {
+    assert!(check_secret_url("https://api.telegram.org").is_ok());
+    assert!(check_secret_url("http://127.0.0.1:80").is_ok());
+    assert!(check_secret_url("http://[::1]:80").is_ok());
+    assert!(check_secret_url("http://localhost:80").is_ok());
+    assert!(check_secret_url("http://example.com").unwrap_err().contains("https://"));
+    assert!(check_secret_url("http://127.0.0.1.example.com").is_err());
+    let with_base_url = |url: &str| format!("[telegram]\nbase_url = '{url}'\n{MINIMAL_SITE}");
+    assert!(error_of(&with_base_url("http://example.com")).contains("telegram.base_url must use https://"));
+    assert!(error_of(&with_base_url("https://example.com/?a=b")).contains("query"));
+}
+
+#[test]
+fn sites_choose_among_the_configured_channels() {
+    let channels = "[[channel]]\nname = 'ops'\ntype = 'slack'\nurl_env = 'OPS_URL'\n\
+                    [[channel]]\nname = 'me'\ntype = 'telegram'\nchat_id_env = 'MY_CHAT'\n";
+    let indices = |site_extra: &str| {
+        parse(&format!("{channels}{}", site_with(site_extra)))
+            .map(|config| config.sites[0].channel_indices.clone())
+    };
+    assert_eq!(indices(""), Ok(vec![0, 1]));
+    assert_eq!(indices("channels = ['me']"), Ok(vec![1]));
+    assert_eq!(indices("channels = []"), Ok(vec![]));
+    assert!(indices("channels = ['nobody']").unwrap_err().contains("does not exist"));
+}
+
+#[test]
+fn a_secret_in_place_of_a_variable_name_is_refused_without_quoting_it() {
+    let channel = |fields: &str| format!("[[channel]]\nname = 'ops'\n{fields}\n{MINIMAL_SITE}");
+    let error = error_of(&channel("type = 'slack'\nurl_env = 'https://hooks.example.com/secret'"));
+    assert!(error.contains("url_env must be the name") && !error.contains("secret"), "{error}");
+    assert!(error_of(&channel("type = 'slack'")).contains("url_env is missing"));
+    assert!(error_of(&channel("type = 'telegram'\nurl_env = 'A'")).contains("not used"));
+    assert!(error_of(&channel("type = 'pigeon'")).contains("line 3"));
 }
 
 #[test]

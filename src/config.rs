@@ -14,7 +14,13 @@ use ureq::http::uri::Authority;
 
 use crate::tls::TrustedRoots;
 
+mod channel;
 mod toml_error;
+
+pub use channel::{
+    ChannelConfig, ChannelKind, DEFAULT_CHANNEL, TelegramSettings, WebhookFormat, WebhookSettings,
+};
+use channel::{RawChannel, RawTelegram};
 
 #[cfg(test)]
 mod tests;
@@ -36,7 +42,7 @@ const FAILURE_THRESHOLD: RangeInclusive<u64> = 1..=100;
 pub struct Config {
     pub failure_threshold: u64,
     pub table_interval: Duration,
-    pub telegram_base_url: String,
+    pub channels: Vec<ChannelConfig>,
     /// `None` if the state is not to be kept.
     pub state_path: Option<PathBuf>,
     /// `None` if certificates are not to be watched.
@@ -53,6 +59,8 @@ pub struct Site {
     pub expected_status: u64,
     pub expected_text: Option<String>,
     pub trusted_roots: TrustedRoots,
+    /// Indices into `Config::channels`.
+    pub channel_indices: Vec<usize>,
 }
 
 #[derive(Deserialize)]
@@ -69,14 +77,10 @@ struct RawConfig {
     state_file: Option<PathBuf>,
     #[serde(default)]
     telegram: RawTelegram,
+    #[serde(default, rename = "channel")]
+    channels: Vec<RawChannel>,
     #[serde(default, rename = "site")]
     sites: Vec<RawSite>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawTelegram {
-    base_url: String,
 }
 
 #[derive(Deserialize)]
@@ -92,12 +96,7 @@ struct RawSite {
     expected_status: u64,
     expected_text: Option<String>,
     ca_file: Option<PathBuf>,
-}
-
-impl Default for RawTelegram {
-    fn default() -> Self {
-        Self { base_url: "https://api.telegram.org".into() }
-    }
+    channels: Option<Vec<String>>,
 }
 
 fn default_failure_threshold() -> u64 {
@@ -137,7 +136,7 @@ impl Config {
         check_range("failure_threshold", raw.failure_threshold, &FAILURE_THRESHOLD)?;
         check_range("table_interval_secs", raw.table_interval_secs, &INTERVAL_SECS)?;
         check_range("certificate_warning_days", raw.certificate_warning_days, &CERTIFICATE_WARNING_DAYS)?;
-        check_telegram_base_url(&raw.telegram.base_url)?;
+        let channels = channel::validate(raw.channels, &raw.telegram)?;
 
         // Relative paths belong to the configuration, not to the directory the program was started in.
         let directory = config_path.parent().unwrap_or(Path::new(""));
@@ -149,10 +148,10 @@ impl Config {
         Ok(Self {
             failure_threshold: raw.failure_threshold,
             table_interval: Duration::from_secs(raw.table_interval_secs),
-            telegram_base_url: raw.telegram.base_url.trim_end_matches('/').to_owned(),
             state_path: raw.save_state.then_some(state_path),
             certificate_warning: warning_days.map(|days| Duration::from_secs(days * SECS_PER_DAY)),
-            sites: validate_sites(raw.sites, directory)?,
+            sites: validate_sites(raw.sites, directory, &channels)?,
+            channels,
         })
     }
 }
@@ -167,7 +166,11 @@ fn read_limited(path: &Path) -> Result<String, String> {
     Ok(text)
 }
 
-fn validate_sites(raw_sites: Vec<RawSite>, directory: &Path) -> Result<Vec<Site>, String> {
+fn validate_sites(
+    raw_sites: Vec<RawSite>,
+    directory: &Path,
+    channels: &[ChannelConfig],
+) -> Result<Vec<Site>, String> {
     if raw_sites.is_empty() {
         return Err("at least one [[site]] is required".into());
     }
@@ -178,7 +181,7 @@ fn validate_sites(raw_sites: Vec<RawSite>, directory: &Path) -> Result<Vec<Site>
     let mut seen_names = HashSet::new();
     let mut sites = Vec::with_capacity(raw_sites.len());
     for raw in raw_sites {
-        let site = validate_site(raw, directory)?;
+        let site = validate_site(raw, directory, channels)?;
         if !seen_names.insert(site.name.clone()) {
             return Err(format!("site name {:?} is used more than once", site.name));
         }
@@ -187,8 +190,8 @@ fn validate_sites(raw_sites: Vec<RawSite>, directory: &Path) -> Result<Vec<Site>
     Ok(sites)
 }
 
-fn validate_site(raw: RawSite, directory: &Path) -> Result<Site, String> {
-    check_name(&raw.name)?;
+fn validate_site(raw: RawSite, directory: &Path, channels: &[ChannelConfig]) -> Result<Site, String> {
+    check_name("site", &raw.name)?;
     let in_site = |reason: String| format!("site {:?}: {reason}", raw.name);
     parse_http_url(&raw.url).map_err(|reason| in_site(format!("url {reason}")))?;
     check_range("interval_secs", raw.interval_secs, &INTERVAL_SECS).map_err(in_site)?;
@@ -198,8 +201,11 @@ fn validate_site(raw: RawSite, directory: &Path) -> Result<Site, String> {
     let ca_path = raw.ca_file.as_deref().map(|file| directory.join(file));
     let trusted_roots = load_trusted_roots(ca_path.as_deref()).map_err(in_site)?;
 
+    let channel_indices = find_channels(raw.channels.as_deref(), channels).map_err(in_site)?;
+
     Ok(Site {
         trusted_roots,
+        channel_indices,
         interval: Duration::from_secs(raw.interval_secs),
         timeout: Duration::from_secs(raw.timeout_secs),
         expected_status: raw.expected_status,
@@ -207,6 +213,16 @@ fn validate_site(raw: RawSite, directory: &Path) -> Result<Site, String> {
         name: raw.name,
         url: raw.url,
     })
+}
+
+/// A site without a `channels` list uses all of them.
+fn find_channels(names: Option<&[String]>, channels: &[ChannelConfig]) -> Result<Vec<usize>, String> {
+    let Some(names) = names else {
+        return Ok((0..channels.len()).collect());
+    };
+    let find = |name: &String| channels.iter().position(|channel| channel.name == *name);
+    let indices: Option<Vec<_>> = names.iter().map(find).collect();
+    indices.ok_or_else(|| "channels names a channel that does not exist".into())
 }
 
 fn load_trusted_roots(ca_path: Option<&Path>) -> Result<TrustedRoots, String> {
@@ -217,15 +233,15 @@ fn load_trusted_roots(ca_path: Option<&Path>) -> Result<TrustedRoots, String> {
     TrustedRoots::from_pem(pem.as_bytes()).map_err(|reason| format!("ca_file {reason}"))
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+fn check_name(subject: &str, name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
-        return Err("a site name is empty".into());
+        return Err(format!("a {subject} name is empty"));
     }
     if name.chars().count() > MAX_NAME_CHARS {
-        return Err(format!("a site name is longer than {MAX_NAME_CHARS} characters"));
+        return Err(format!("a {subject} name is longer than {MAX_NAME_CHARS} characters"));
     }
     if name.chars().any(char::is_control) {
-        return Err("a site name contains control characters".into());
+        return Err(format!("a {subject} name contains control characters"));
     }
     Ok(())
 }
@@ -274,14 +290,11 @@ fn has_usable_port(uri: &Uri) -> bool {
     !names_a_port || uri.port_u16().is_some_and(|port| port > 0)
 }
 
-fn check_telegram_base_url(url: &str) -> Result<(), String> {
-    let uri = parse_http_url(url).map_err(|reason| format!("telegram.base_url {reason}"))?;
-    if uri.query().is_some() {
-        return Err("telegram.base_url must not contain a query".into());
-    }
-    // The token is part of the request path, so plain HTTP would expose it on the network.
+/// For URLs that carry a secret, which plain HTTP would expose on the network.
+pub fn check_secret_url(url: &str) -> Result<(), &'static str> {
+    let uri = parse_http_url(url)?;
     if uri.scheme_str() == Some("http") && !uri.host().is_some_and(is_loopback) {
-        return Err("telegram.base_url must use https:// unless it points to this machine".into());
+        return Err("must use https:// unless it points to this machine");
     }
     Ok(())
 }

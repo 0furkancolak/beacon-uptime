@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::alert::Notification;
 use crate::clock::Timestamp;
+use crate::config::DEFAULT_CHANNEL;
 use crate::health::Outage;
 use crate::history::History;
 
@@ -22,7 +23,20 @@ const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 pub struct SavedState {
     version: u32,
     pub sites: Vec<SavedSite>,
-    pub pending_notifications: Vec<Notification>,
+    pub pending_notifications: Vec<PendingNotification>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingNotification {
+    /// Older versions knew no other channel.
+    #[serde(default = "default_channel")]
+    pub channel: String,
+    #[serde(flatten)]
+    pub notification: Notification,
+}
+
+fn default_channel() -> String {
+    DEFAULT_CHANNEL.into()
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -36,7 +50,7 @@ pub struct SavedSite {
 }
 
 impl SavedState {
-    pub fn new(sites: Vec<SavedSite>, pending_notifications: Vec<Notification>) -> Self {
+    pub fn new(sites: Vec<SavedSite>, pending_notifications: Vec<PendingNotification>) -> Self {
         Self { version: FORMAT_VERSION, sites, pending_notifications }
     }
 
