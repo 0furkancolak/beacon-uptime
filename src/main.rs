@@ -10,6 +10,7 @@ mod health;
 mod history;
 mod http;
 mod monitored_site;
+mod network;
 mod notifier;
 mod once;
 mod outbox;

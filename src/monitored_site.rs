@@ -33,7 +33,7 @@ impl MonitoredSite {
     /// Creates every configured site, with its past if the state has one.
     pub fn restore_all(config: &Config, state: &mut SavedState) -> Vec<Self> {
         let restore = |site: &Site| {
-            let saved = state.take_site(&site.name, &site.url);
+            let saved = state.take_site(&site.name, &site.address());
             Self::new(site.clone(), config.failure_threshold, saved)
         };
         config.sites.iter().map(restore).collect()
@@ -42,7 +42,7 @@ impl MonitoredSite {
     pub fn new(site: Site, failure_threshold: u64, saved: Option<SavedSite>) -> Self {
         let saved = saved.unwrap_or_else(|| SavedSite {
             name: site.name.clone(),
-            url: site.url.clone(),
+            url: site.address(),
             outage: None,
             history: History::default(),
             warned_certificates: Vec::new(),
@@ -59,7 +59,7 @@ impl MonitoredSite {
     pub fn to_saved(&self) -> SavedSite {
         SavedSite {
             name: self.site.name.clone(),
-            url: self.site.url.clone(),
+            url: self.site.address(),
             outage: self.health.outage(),
             history: self.history.clone(),
             warned_certificates: self.warned_certificates.clone(),

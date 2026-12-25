@@ -1,4 +1,6 @@
+use super::site::*;
 use super::*;
+use crate::tls::TrustedRoots;
 
 const MINIMAL_SITE: &str = "[[site]]\nname = 'home'\nurl = 'https://example.com/'\n";
 
@@ -12,6 +14,13 @@ impl Site {
 
 fn parse(text: &str) -> Result<Config, String> {
     Config::parse(text, Path::new("/etc/beacon/sites.toml"))
+}
+
+fn http(site: &Site) -> &HttpTarget {
+    match &site.target {
+        Target::Http(target) => target,
+        other => panic!("not an http site: {other:?}"),
+    }
 }
 
 fn telegram_base_url(config: &Config) -> &str {
@@ -40,7 +49,7 @@ fn omitted_fields_get_defaults() {
     let site = &config.sites[0];
     assert_eq!(site.interval, Duration::from_secs(60));
     assert_eq!(site.timeout, Duration::from_secs(10));
-    assert_eq!(site.expected_status, 200);
+    assert_eq!(http(site).expected_status, 200);
 }
 
 #[test]
@@ -65,11 +74,11 @@ fn every_field_is_read() {
     assert_eq!(config.table_interval, Duration::from_secs(7));
     assert_eq!(telegram_base_url(&config), "http://127.0.0.1:9000");
     let site = &config.sites[0];
-    assert_eq!((site.name.as_str(), site.url.as_str()), ("api", "http://localhost:8080/health"));
+    assert_eq!((site.name.as_str(), http(site).url.as_str()), ("api", "http://localhost:8080/health"));
     assert_eq!(site.interval, Duration::from_secs(15));
     assert_eq!(site.timeout, Duration::from_secs(4));
-    assert_eq!(site.expected_status, 301);
-    assert_eq!(site.expected_text.as_deref(), Some("ready"));
+    assert_eq!(http(site).expected_status, 301);
+    assert_eq!(http(site).expected_text.as_deref(), Some("ready"));
 }
 
 #[test]
@@ -78,7 +87,7 @@ fn out_of_range_values_are_rejected() {
     assert!(error_of(&site_with("timeout_secs = 301")).contains("timeout_secs must be between"));
     assert!(error_of(&site_with("expected_status = 99")).contains("expected_status must be between"));
     assert!(error_of(&site_with("expected_text = ''")).contains("expected_text is empty"));
-    let long_text = format!("expected_text = '{}'", "x".repeat(MAX_EXPECTED_TEXT_BYTES + 1));
+    let long_text = format!("expected_text = '{}'", "x".repeat(1000 + 1));
     assert!(error_of(&site_with(&long_text)).contains("expected_text is longer"));
     assert!(error_of(&format!("failure_threshold = 0\n{MINIMAL_SITE}")).contains("failure_threshold"));
     assert!(error_of(&format!("table_interval_secs = 0\n{MINIMAL_SITE}")).contains("table_interval_secs"));
@@ -88,7 +97,7 @@ fn out_of_range_values_are_rejected() {
 fn site_list_must_be_present_unique_and_bounded() {
     assert!(error_of("").contains("at least one"));
     assert!(error_of(&MINIMAL_SITE.repeat(2)).contains("more than once"));
-    assert!(error_of(&MINIMAL_SITE.repeat(MAX_SITES + 1)).contains("at most"));
+    assert!(error_of(&MINIMAL_SITE.repeat(200 + 1)).contains("at most"));
 }
 
 #[test]
@@ -229,4 +238,51 @@ fn an_unusable_ca_file_is_an_error() {
     assert!(TrustedRoots::from_pem(b"not a certificate").is_err());
     let broken = b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
     assert!(TrustedRoots::from_pem(broken).is_err());
+}
+
+fn address_of(fields: &str) -> Result<String, String> {
+    parse(&format!("[[site]]\nname = 'x'\n{fields}\n")).map(|config| config.sites[0].address())
+}
+
+#[test]
+fn tcp_and_dns_sites_are_read() {
+    let tcp = |address: &str| address_of(&format!("type = 'tcp'\naddress = '{address}'"));
+    assert_eq!(tcp("db.local:5432").unwrap(), "tcp://db.local:5432");
+    assert_eq!(tcp("[::1]:22").unwrap(), "tcp://[::1]:22");
+    for broken in ["db.local", "db.local:0", "db.local:99999", ":22", "::1:22", "a b:22"] {
+        assert!(tcp(broken).is_err(), "{broken}");
+    }
+    assert_eq!(address_of("type = 'dns'\nhost = 'example.com'").unwrap(), "dns://example.com");
+    assert!(address_of("type = 'dns'\nhost = 'example.com'\nexpected_ip = 'x'").is_err());
+}
+
+#[test]
+fn fields_of_another_site_type_are_refused() {
+    let error = address_of("type = 'tcp'\naddress = 'a:1'\nexpected_status = 200").unwrap_err();
+    assert!(error.contains("expected_status does not belong"), "{error}");
+    assert!(address_of("url = 'http://a/'\nhost = 'a'").is_err());
+    assert!(address_of("type = 'tcp'").unwrap_err().contains("missing field `address`"));
+}
+
+#[test]
+fn request_settings_that_cannot_work_are_refused() {
+    let refused = [
+        ("method = 'get'", "method must be"),
+        ("body = 'x'", "need the method POST"),
+        ("method = 'POST'\nbody = 'x'\nbody_env = 'X'", "cannot be combined"),
+        ("method = 'HEAD'\nexpected_text = 'x'", "no response body"),
+        ("follow_redirects = true\nsecret_headers = { Authorization = 'TOKEN' }", "cannot be combined"),
+        ("headers = { 'bad name' = 'x' }", "invalid name"),
+        ("headers = { Accept = \"a\\nb\" }", "invalid value"),
+        ("headers = { Content-Length = '5' }", "set automatically"),
+        ("json_field = 'a'", "belong together"),
+        ("json_field = 'a..b'\njson_equals = 1", "single dots"),
+        ("json_field = 'a'\njson_equals = [1]", "json_equals must be"),
+    ];
+    for (settings, expected) in refused {
+        let error = error_of(&site_with(settings));
+        assert!(error.contains(expected), "{settings}\n{error}");
+    }
+    let error = error_of(&site_with("secret_headers = { Authorization = 'Bearer secret' }"));
+    assert!(error.contains("environment variable") && !error.contains("Bearer"), "{error}");
 }

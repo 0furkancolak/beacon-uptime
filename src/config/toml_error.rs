@@ -25,6 +25,17 @@ const FIELD_NAMES: &[&str] = &[
     "url_env",
     "token_env",
     "chat_id_env",
+    "address",
+    "host",
+    "expected_ip",
+    "method",
+    "headers",
+    "secret_headers",
+    "body",
+    "body_env",
+    "follow_redirects",
+    "json_field",
+    "json_equals",
 ];
 
 pub fn describe(text: &str, error: &toml::de::Error) -> String {

@@ -39,14 +39,15 @@ pub struct Notification {
 }
 
 pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
-    let Site { name, url, .. } = site;
+    let name = &site.name;
+    let address = site.address();
     match transition {
         Transition::WentDown { failures, reason, since } => Notification {
             kind: Kind::Down,
             site: Some(name.clone()),
             summary: format!("DOWN {name}"),
             text: format!(
-                "🔴 DOWN: {name}\n{url}\n{reason} ({})\nFailing since {since}",
+                "🔴 DOWN: {name}\n{address}\n{reason} ({})\nFailing since {since}",
                 format_failures(*failures)
             ),
         },
@@ -55,7 +56,7 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
             site: Some(name.clone()),
             summary: format!("UP {name}"),
             text: format!(
-                "🟢 UP: {name}\n{url}\nRecovered at {at}\nDowntime: {}",
+                "🟢 UP: {name}\n{address}\nRecovered at {at}\nDowntime: {}",
                 format_duration(at.since(*since))
             ),
         },
@@ -63,13 +64,14 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
 }
 
 pub fn for_certificate(site: &Site, expires_at: Timestamp, now: Timestamp) -> Notification {
-    let Site { name, url, .. } = site;
+    let name = &site.name;
+    let address = site.address();
     Notification {
         kind: Kind::Certificate,
         site: Some(name.clone()),
         summary: format!("CERTIFICATE {name}"),
         text: format!(
-            "🟡 CERTIFICATE: {name}\n{url}\nExpires {}, at {expires_at}",
+            "🟡 CERTIFICATE: {name}\n{address}\nExpires {}, at {expires_at}",
             format_days_left(expires_at, now)
         ),
     }

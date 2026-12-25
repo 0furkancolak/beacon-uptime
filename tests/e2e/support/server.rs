@@ -13,6 +13,8 @@ pub enum Reply {
     DelayedOk(Duration),
     /// A complete response with a body.
     Body(u16, &'static str),
+    /// Sends the client to another address.
+    Redirect(String),
     /// Announces a longer body than it sends.
     CutOffBody(&'static str),
     /// Keeps the connection open without answering.
@@ -23,6 +25,7 @@ pub enum Reply {
 
 #[derive(Clone)]
 pub struct Request {
+    pub method: String,
     pub path: String,
     /// Header lines in lower case.
     pub headers: Vec<String>,
@@ -84,6 +87,10 @@ fn serve(mut stream: TcpStream, reply: &Mutex<Reply>, requests: &Mutex<Vec<Reque
     let _ = match reply {
         Reply::Status(status) => write_response(&mut stream, status, "", 0),
         Reply::Body(status, body) => write_response(&mut stream, status, body, body.len()),
+        Reply::Redirect(location) => {
+            let head = format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n");
+            stream.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes())
+        }
         Reply::CutOffBody(body) => write_response(&mut stream, 200, body, body.len() + 100),
         Reply::DelayedOk(delay) => {
             thread::sleep(delay);
@@ -112,12 +119,14 @@ fn read_request(stream: &TcpStream) -> Request {
     let mut reader = BufReader::new(stream);
     let mut request_line = String::new();
     reader.read_line(&mut request_line).unwrap();
-    let path = request_line.split(' ').nth(1).unwrap_or_default().to_owned();
+    let mut words = request_line.split(' ').map(String::from);
+    let method = words.next().unwrap_or_default();
+    let path = words.next().unwrap_or_default();
 
     let headers = read_headers(&mut reader);
     let mut body = vec![0; content_length(&headers)];
     reader.read_exact(&mut body).unwrap();
-    Request { path, headers, body: String::from_utf8(body).unwrap() }
+    Request { method, path, headers, body: String::from_utf8(body).unwrap() }
 }
 
 fn read_headers(reader: &mut impl BufRead) -> Vec<String> {

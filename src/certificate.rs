@@ -3,7 +3,7 @@
 //! The HTTP library does not expose the certificate, so this opens a short connection of its own.
 
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,8 +13,9 @@ use rustls::{ClientConfig, ClientConnection};
 use ureq::http::Uri;
 
 use crate::clock::Timestamp;
-use crate::config::Site;
+use crate::config::{Site, Target};
 use crate::http;
+use crate::network::{self, time_left};
 
 mod der;
 
@@ -34,14 +35,17 @@ impl CertificateInspector {
 
     /// `None` for a site without HTTPS.
     pub fn new(site: &Site) -> Option<Self> {
-        let uri: Uri = site.url.parse().ok()?;
+        let Target::Http(target) = &site.target else {
+            return None;
+        };
+        let uri: Uri = target.url.parse().ok()?;
         if uri.scheme_str() != Some("https") {
             return None;
         }
         let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
             .with_safe_default_protocol_versions()
             .ok()?
-            .with_root_certificates(site.trusted_roots.to_root_store())
+            .with_root_certificates(target.trusted_roots.to_root_store())
             .with_no_client_auth();
         Some(Self {
             host: uri.host()?.trim_start_matches('[').trim_end_matches(']').to_owned(),
@@ -70,23 +74,13 @@ impl CertificateInspector {
         let server_name = ServerName::try_from(self.host.clone()).map_err(io::Error::other)?;
         let mut tls = ClientConnection::new(Arc::clone(&self.tls), server_name).map_err(io::Error::other)?;
         let deadline = Instant::now() + self.timeout;
-        let mut stream = DeadlineStream { stream: self.connect(deadline)?, deadline };
+        let mut stream =
+            DeadlineStream { stream: network::connect(&self.host, self.port, self.timeout)?, deadline };
         while tls.is_handshaking() {
             tls.complete_io(&mut stream)?;
         }
         let certificate = tls.peer_certificates().and_then(<[_]>::first);
         certificate.map(|certificate| certificate.clone().into_owned()).ok_or(ErrorKind::InvalidData.into())
-    }
-
-    fn connect(&self, deadline: Instant) -> io::Result<TcpStream> {
-        let mut last_error = io::Error::from(ErrorKind::HostUnreachable);
-        for address in (self.host.as_str(), self.port).to_socket_addrs()? {
-            match TcpStream::connect_timeout(&address, time_left(deadline)?) {
-                Ok(stream) => return Ok(stream),
-                Err(error) => last_error = error,
-            }
-        }
-        Err(last_error)
     }
 }
 
@@ -112,9 +106,4 @@ impl Write for DeadlineStream {
     fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()
     }
-}
-
-fn time_left(deadline: Instant) -> io::Result<Duration> {
-    let left = deadline.saturating_duration_since(Instant::now());
-    if left.is_zero() { Err(ErrorKind::TimedOut.into()) } else { Ok(left) }
 }

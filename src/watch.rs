@@ -54,7 +54,7 @@ pub fn run(config: Config) -> Result<(), String> {
         config,
     };
     watcher.diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", watcher.sites.len()));
-    checks::start(&watcher.config, Repeat::Forever, &sender);
+    checks::start(&watcher.config, Repeat::Forever, &sender)?;
     watcher.run(&events)
 }
 

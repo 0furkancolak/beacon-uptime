@@ -27,7 +27,7 @@ pub enum Summary {
 pub fn run(config: &Config, format: Format) -> Result<Summary, String> {
     let mut sites = MonitoredSite::restore_all(config, &mut load_state(config));
     let (sender, events) = mpsc::channel();
-    checks::start(config, Repeat::Once, &sender);
+    checks::start(config, Repeat::Once, &sender)?;
     drop(sender);
     for event in events {
         record(&mut sites, event);

@@ -29,14 +29,16 @@ struct SiteChecker {
     events: Sender<Event>,
 }
 
-pub fn start(config: &Config, repeat: Repeat, events: &Sender<Event>) {
-    for (site_index, site) in config.sites.iter().enumerate() {
+pub fn start(config: &Config, repeat: Repeat, events: &Sender<Event>) -> Result<(), String> {
+    // Every secret is read before the first thread starts.
+    let probes = config.sites.iter().map(Probe::new).collect::<Result<Vec<_>, _>>()?;
+    for (site_index, (site, probe)) in config.sites.iter().zip(probes).enumerate() {
         let inspector = config.certificate_warning.and_then(|_| CertificateInspector::new(site));
-        let probe = Probe::new(site.clone());
         let checker =
             SiteChecker { site_index, site: site.clone(), probe, inspector, events: events.clone() };
         thread::spawn(move || checker.run(repeat));
     }
+    Ok(())
 }
 
 impl SiteChecker {
