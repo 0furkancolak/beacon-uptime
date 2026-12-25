@@ -5,8 +5,10 @@ use std::time::Duration;
 use crate::alert::{self, Notification};
 use crate::clock::Timestamp;
 use crate::config::{Config, Site};
-use crate::health::{Health, Status};
+use crate::daily::DailyHistory;
+use crate::health::{Health, Outage, Status, Transition};
 use crate::history::History;
+use crate::outage_log::{FinishedOutage, OutageLog};
 use crate::probe::CheckResult;
 use crate::state::{SavedSite, SavedState};
 
@@ -17,6 +19,8 @@ pub struct MonitoredSite {
     pub site: Site,
     pub health: Health,
     pub history: History,
+    pub daily: DailyHistory,
+    pub outages: OutageLog,
     pub certificate_expires_at: Option<Timestamp>,
     warned_certificates: Vec<Timestamp>,
 }
@@ -45,11 +49,15 @@ impl MonitoredSite {
             url: site.address(),
             outage: None,
             history: History::default(),
+            daily: DailyHistory::default(),
+            outages: OutageLog::default(),
             warned_certificates: Vec::new(),
         });
         Self {
             health: Health::new(failure_threshold, saved.outage),
             history: saved.history,
+            daily: saved.daily,
+            outages: saved.outages,
             certificate_expires_at: None,
             warned_certificates: saved.warned_certificates,
             site,
@@ -62,6 +70,8 @@ impl MonitoredSite {
             url: self.site.address(),
             outage: self.health.outage(),
             history: self.history.clone(),
+            daily: self.daily.clone(),
+            outages: self.outages.clone(),
             warned_certificates: self.warned_certificates.clone(),
         }
     }
@@ -70,7 +80,13 @@ impl MonitoredSite {
         let is_first_result = self.health.last_check().is_none();
         let previous_status = self.health.status();
         self.history.record(&result);
+        self.daily.record(&result);
+        let outage_before = self.health.outage();
         let transition = self.health.record(result);
+        if let (Some(Transition::Recovered { at, .. }), Some(outage)) = (&transition, outage_before) {
+            let Outage { since, reason, .. } = outage;
+            self.outages.add(FinishedOutage { since, until: *at, reason });
+        }
 
         let change = match transition {
             Some(_) => Change::Status,

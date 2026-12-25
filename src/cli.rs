@@ -12,14 +12,16 @@ pub const USAGE: &str = "\
 Polls the sites in a TOML file and reports outages.
 
 Usage: beacon-uptime [--once [--json]] <CONFIG.toml>
+       beacon-uptime history [--json] <CONFIG.toml> [SITE]
        beacon-uptime test-notify <CONFIG.toml> [CHANNEL]
 
 Commands:
+  history        Show stored outages and the uptime of the last 24 hours, 7 and 30 days
   test-notify    Send a test message to every channel, or only to the named one
 
 Options:
       --once     Check every site once, print the table and exit (sends no notification)
-      --json     With --once, print JSON instead of the table
+      --json     With --once or history, print JSON instead of text
   -h, --help     Print this help
   -V, --version  Print the version
 
@@ -40,6 +42,7 @@ or runtime error
 pub enum Command {
     Watch(PathBuf),
     CheckOnce(PathBuf, Format),
+    History { config_path: PathBuf, site: Option<String>, format: Format },
     TestNotify { config_path: PathBuf, channel: Option<String> },
     Help,
     Version,
@@ -55,6 +58,11 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
         return Ok(Command::Version);
     }
     match args.split_first() {
+        Some((name, rest)) if name == "history" => {
+            let (format, rest) = take_json_option(rest);
+            let (config_path, site) = parse_path_and_name(&rest)?;
+            Ok(Command::History { config_path, site, format })
+        }
         Some((name, rest)) if name == "test-notify" => {
             let (config_path, channel) = parse_path_and_name(rest)?;
             Ok(Command::TestNotify { config_path, channel })
@@ -85,6 +93,12 @@ fn parse_monitoring(args: &[OsString]) -> Result<Command, String> {
         (false, Format::Json) => Err("--json needs --once, see --help".into()),
         (false, Format::Table) => Ok(Command::Watch(path)),
     }
+}
+
+fn take_json_option(args: &[OsString]) -> (Format, Vec<OsString>) {
+    let rest: Vec<OsString> = args.iter().filter(|arg| *arg != "--json").cloned().collect();
+    let format = if rest.len() < args.len() { Format::Json } else { Format::Table };
+    (format, rest)
 }
 
 /// `<CONFIG> [NAME]`, without any options.

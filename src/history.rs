@@ -78,9 +78,13 @@ fn is_in_window(bucket: &Bucket, now: Timestamp) -> bool {
 }
 
 impl Statistics {
-    /// Rounded down to two decimals, so that a single failure never shows as 100%.
     pub fn uptime_percent(&self) -> Option<f64> {
-        let hundredths = (u128::from(self.passed) * 10_000).checked_div(u128::from(self.checks))?;
-        Some(hundredths as f64 / 100.0)
+        uptime_percent(self.passed, self.checks)
     }
+}
+
+/// Rounded down to two decimals, so that a single failure never shows as 100%.
+pub fn uptime_percent(passed: u64, checks: u64) -> Option<f64> {
+    let hundredths = (u128::from(passed) * 10_000).checked_div(u128::from(checks))?;
+    Some(hundredths as f64 / 100.0)
 }

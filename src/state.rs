@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::alert::Notification;
 use crate::clock::Timestamp;
 use crate::config::DEFAULT_CHANNEL;
+use crate::daily::DailyHistory;
 use crate::health::Outage;
 use crate::history::History;
+use crate::outage_log::OutageLog;
 
 #[cfg(test)]
 mod tests;
@@ -45,6 +47,10 @@ pub struct SavedSite {
     pub url: String,
     pub outage: Option<Outage>,
     pub history: History,
+    #[serde(default)]
+    pub daily: DailyHistory,
+    #[serde(default)]
+    pub outages: OutageLog,
     /// Expiry dates of the certificates that were already warned about.
     pub warned_certificates: Vec<Timestamp>,
 }

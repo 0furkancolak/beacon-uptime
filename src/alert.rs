@@ -101,7 +101,7 @@ fn format_failures(count: u64) -> String {
     }
 }
 
-fn format_duration(duration: Duration) -> String {
+pub fn format_duration(duration: Duration) -> String {
     let total_secs = duration.as_secs();
     let hours = total_secs / SECS_PER_HOUR;
     let minutes = total_secs % SECS_PER_HOUR / SECS_PER_MINUTE;

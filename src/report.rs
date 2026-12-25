@@ -3,7 +3,9 @@
 use serde::Serialize;
 
 use crate::clock::Timestamp;
+use crate::daily::{MONTH_DAYS, WEEK_DAYS};
 use crate::monitored_site::MonitoredSite;
+use crate::output;
 use crate::probe::Outcome;
 
 #[derive(Serialize)]
@@ -22,6 +24,8 @@ struct SiteReport<'a> {
     response_ms: Option<u128>,
     certificate_expires_at: Option<String>,
     last_24h: StatisticsReport,
+    uptime_7d_percent: Option<f64>,
+    uptime_30d_percent: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -37,8 +41,7 @@ pub fn render(sites: &[MonitoredSite], now: Timestamp) -> Result<String, String>
         all_passed: sites.iter().all(MonitoredSite::last_check_passed),
         sites: sites.iter().map(|site| site_report(site, now)).collect(),
     };
-    let json = serde_json::to_string_pretty(&report).map_err(|_| "cannot create the JSON output")?;
-    Ok(json + "\n")
+    output::to_json(&report)
 }
 
 fn site_report(monitored: &MonitoredSite, now: Timestamp) -> SiteReport<'_> {
@@ -59,5 +62,7 @@ fn site_report(monitored: &MonitoredSite, now: Timestamp) -> SiteReport<'_> {
             uptime_percent: statistics.uptime_percent(),
             average_response_ms: statistics.average_response.map(|average| average.as_millis()),
         },
+        uptime_7d_percent: monitored.daily.uptime_percent(WEEK_DAYS, now),
+        uptime_30d_percent: monitored.daily.uptime_percent(MONTH_DAYS, now),
     }
 }

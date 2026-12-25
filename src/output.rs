@@ -4,6 +4,8 @@ use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread;
 
+use serde::Serialize;
+
 use crate::clock::Timestamp;
 
 /// Enough for a burst of status changes; more would only become outdated while the output is stuck.
@@ -54,6 +56,11 @@ fn write_all(mut stream: impl Write, texts: &Receiver<String>) {
             return;
         }
     }
+}
+
+pub fn to_json(value: &impl Serialize) -> Result<String, String> {
+    let json = serde_json::to_string_pretty(value).map_err(|_| "cannot create the JSON output")?;
+    Ok(json + "\n")
 }
 
 /// Unlike `print!`, reports a closed output (for example `| head`) instead of panicking.

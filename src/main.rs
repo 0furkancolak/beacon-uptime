@@ -5,6 +5,7 @@ mod checks;
 mod cli;
 mod clock;
 mod config;
+mod daily;
 mod dispatcher;
 mod health;
 mod history;
@@ -13,11 +14,13 @@ mod monitored_site;
 mod network;
 mod notifier;
 mod once;
+mod outage_log;
 mod outbox;
 mod output;
 mod probe;
 mod report;
 mod secret;
+mod show_history;
 mod state;
 mod table;
 mod test_notify;
@@ -52,6 +55,9 @@ fn run() -> Result<ExitCode, String> {
             if once::run(&config, format)? == once::Summary::SomeFailed {
                 return Ok(ExitCode::from(EXIT_FAILED));
             }
+        }
+        Command::History { config_path, site, format } => {
+            show_history::run(&Config::load(&config_path)?, site.as_deref(), format)?;
         }
         Command::TestNotify { config_path, channel } => {
             let config = Config::load(&config_path)?;

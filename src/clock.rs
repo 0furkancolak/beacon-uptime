@@ -44,6 +44,10 @@ impl Timestamp {
         self.0
     }
 
+    pub fn days_since_epoch(self) -> u64 {
+        self.0 / SECS_PER_DAY
+    }
+
     /// Zero if `earlier` is in fact later, which happens when the system clock is set back.
     pub fn since(self, earlier: Self) -> Duration {
         Duration::from_secs(self.0.saturating_sub(earlier.0))
@@ -55,7 +59,7 @@ impl Timestamp {
     }
 
     fn to_utc(self) -> UtcDateTime {
-        let (year, month, day) = date_of(self.0 / SECS_PER_DAY);
+        let (year, month, day) = date_of(self.days_since_epoch());
         let second_of_day = self.0 % SECS_PER_DAY;
         UtcDateTime {
             year,

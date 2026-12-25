@@ -36,16 +36,20 @@ pub enum Transition {
 }
 
 /// An outage that was already reported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outage {
     pub since: Timestamp,
     pub consecutive_failures: u64,
+    /// Empty if an older version stored the outage.
+    #[serde(default)]
+    pub reason: String,
 }
 
 pub struct Health {
     failure_threshold: u64,
     consecutive_failures: u64,
     first_failure_at: Option<Timestamp>,
+    outage_reason: String,
     status: Status,
     last_check: Option<CheckResult>,
 }
@@ -55,16 +59,18 @@ impl Health {
     pub fn new(failure_threshold: u64, outage: Option<Outage>) -> Self {
         Self {
             failure_threshold,
-            consecutive_failures: outage.map_or(0, |outage| outage.consecutive_failures),
-            first_failure_at: outage.map(|outage| outage.since),
+            consecutive_failures: outage.as_ref().map_or(0, |outage| outage.consecutive_failures),
+            first_failure_at: outage.as_ref().map(|outage| outage.since),
             status: if outage.is_some() { Status::Down } else { Status::Pending },
+            outage_reason: outage.map(|outage| outage.reason).unwrap_or_default(),
             last_check: None,
         }
     }
 
     pub fn outage(&self) -> Option<Outage> {
         let since = self.first_failure_at.filter(|_| self.status == Status::Down)?;
-        Some(Outage { since, consecutive_failures: self.consecutive_failures })
+        let reason = self.outage_reason.clone();
+        Some(Outage { since, consecutive_failures: self.consecutive_failures, reason })
     }
 
     pub fn status(&self) -> Status {
@@ -109,6 +115,7 @@ impl Health {
             return None;
         }
         self.status = Status::Down;
+        self.outage_reason = reason.to_owned();
         Some(Transition::WentDown { failures: self.consecutive_failures, reason: reason.to_owned(), since })
     }
 }
