@@ -1,5 +1,6 @@
 //! Everything known about one site, and what each new observation means.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::alert::{self, Notification};
@@ -28,7 +29,11 @@ pub struct MonitoredSite {
     pub outages: OutageLog,
     pub certificate_expires_at: Option<Timestamp>,
     warned_certificates: Vec<Timestamp>,
+    /// Oldest first. `None` stands for a failed check.
+    recent_responses: VecDeque<Option<Duration>>,
 }
+
+const MAX_RECENT_RESPONSES: usize = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -79,6 +84,7 @@ impl MonitoredSite {
             outages: saved.outages,
             certificate_expires_at: None,
             warned_certificates: saved.warned_certificates,
+            recent_responses: VecDeque::new(),
             site,
         }
     }
@@ -99,6 +105,7 @@ impl MonitoredSite {
     pub fn record(&mut self, result: CheckResult, network: Network) -> (Change, Vec<Notification>) {
         let is_first_result = self.is_waiting_for_first_result();
         let status_before = self.status_name();
+        self.remember_response(&result);
         self.counting = if self.site.is_in_maintenance(result.finished_at) {
             Counting::IgnoredInMaintenance
         } else if network == Network::Unavailable {
@@ -123,6 +130,18 @@ impl MonitoredSite {
             Change::None
         };
         (change, notifications)
+    }
+
+    fn remember_response(&mut self, result: &CheckResult) {
+        if self.recent_responses.len() >= MAX_RECENT_RESPONSES {
+            self.recent_responses.pop_front();
+        }
+        let response = (result.outcome == Outcome::Passed).then_some(result.response_time);
+        self.recent_responses.push_back(response);
+    }
+
+    pub fn recent_responses(&self) -> impl Iterator<Item = Option<Duration>> {
+        self.recent_responses.iter().copied()
     }
 
     fn judge(&mut self, result: CheckResult) -> Vec<Notification> {

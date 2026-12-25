@@ -6,7 +6,7 @@ fn parse_args(args: &[&str]) -> Result<Command, String> {
 
 #[test]
 fn a_path_alone_starts_watching() {
-    assert_eq!(parse_args(&["sites.toml"]), Ok(Command::Watch("sites.toml".into())));
+    assert_eq!(parse_args(&["sites.toml"]), Ok(Command::Watch("sites.toml".into(), View::Tables)));
 }
 
 #[test]
@@ -45,4 +45,12 @@ fn test_notify_takes_an_optional_channel() {
     assert_eq!(parse_args(&["test-notify", "a.toml", "ops"]), command(Some("ops")));
     assert!(parse_args(&["test-notify"]).is_err());
     assert!(parse_args(&["test-notify", "a.toml", "--json"]).is_err());
+}
+
+#[test]
+fn the_live_screen_cannot_be_combined_with_once() {
+    assert_eq!(parse_args(&["--tui", "a.toml"]), Ok(Command::Watch("a.toml".into(), View::LiveScreen)));
+    assert!(parse_args(&["--tui", "--once", "a.toml"]).is_err());
+    assert!(parse_args(&["--once", "--tui", "a.toml"]).is_err());
+    assert!(parse_args(&["--tui", "--json", "a.toml"]).is_err());
 }

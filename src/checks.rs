@@ -14,10 +14,21 @@ use crate::probe::{CheckResult, Outcome, Probe};
 use crate::signals::Signal;
 
 pub enum Event {
-    Checked { site: SiteId, result: CheckResult, network: Network },
-    CertificateRead { site: SiteId, expiry: Result<Timestamp, String> },
-    NotificationDelivered { channel_index: usize },
+    Checked {
+        site: SiteId,
+        result: CheckResult,
+        network: Network,
+    },
+    CertificateRead {
+        site: SiteId,
+        expiry: Result<Timestamp, String>,
+    },
+    NotificationDelivered {
+        channel_index: usize,
+    },
     Signal(Signal),
+    /// The user closed the live screen.
+    QuitRequested,
 }
 
 /// Results of checks that were started before a reload carry an older generation.

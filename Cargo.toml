@@ -6,10 +6,11 @@ publish = false
 description = "Polls sites and reports outages to Telegram"
 
 [dependencies]
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-signal-hook = "0.4.6"
+signal-hook = "0.3.18"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 webpki-roots = "1.0.12"

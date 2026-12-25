@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::once::Format;
+use crate::watch::View;
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +12,7 @@ mod tests;
 pub const USAGE: &str = "\
 Polls the sites in a TOML file and reports outages.
 
-Usage: beacon-uptime [--once [--json]] <CONFIG.toml>
+Usage: beacon-uptime [--tui | --once [--json]] <CONFIG.toml>
        beacon-uptime check <CONFIG.toml>
        beacon-uptime history [--json] <CONFIG.toml> [SITE]
        beacon-uptime test-notify <CONFIG.toml> [CHANNEL]
@@ -24,6 +25,7 @@ Commands:
   launchd        Print a macOS service definition, without installing it
 
 Options:
+      --tui      Show a live screen instead of printing tables (q quits)
       --once     Check every site once, print the table and exit (sends no notification)
       --json     With --once or history, print JSON instead of text
   -h, --help     Print this help
@@ -47,7 +49,7 @@ or runtime error
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    Watch(PathBuf),
+    Watch(PathBuf, View),
     CheckOnce(PathBuf, Format),
     CheckConfig(PathBuf),
     Launchd(PathBuf),
@@ -82,24 +84,40 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Watch(View),
+    Once,
+}
+
+impl Mode {
+    fn or(self, chosen: Self) -> Result<Self, String> {
+        if self == Self::Watch(View::Tables) || self == chosen {
+            return Ok(chosen);
+        }
+        Err("--tui and --once cannot be combined, see --help".into())
+    }
+}
+
 /// Arguments without a command name: monitor continuously or once.
 fn parse_monitoring(args: &[OsString]) -> Result<Command, String> {
-    let mut check_once = false;
+    let mut mode = Mode::Watch(View::Tables);
     let mut format = Format::Table;
     let mut paths = Vec::new();
     for arg in args {
         match arg.to_str() {
-            Some("--once") => check_once = true,
+            Some("--once") => mode = mode.or(Mode::Once)?,
+            Some("--tui") => mode = mode.or(Mode::Watch(View::LiveScreen))?,
             Some("--json") => format = Format::Json,
             _ => paths.push(arg.clone()),
         }
     }
 
     let path = parse_path(&paths)?;
-    match (check_once, format) {
-        (true, _) => Ok(Command::CheckOnce(path, format)),
-        (false, Format::Json) => Err("--json needs --once, see --help".into()),
-        (false, Format::Table) => Ok(Command::Watch(path)),
+    match (mode, format) {
+        (Mode::Once, _) => Ok(Command::CheckOnce(path, format)),
+        (Mode::Watch(_), Format::Json) => Err("--json needs --once, see --help".into()),
+        (Mode::Watch(view), Format::Table) => Ok(Command::Watch(path, view)),
     }
 }
 

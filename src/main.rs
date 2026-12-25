@@ -23,6 +23,7 @@ mod once;
 mod outage_log;
 mod outbox;
 mod output;
+mod overview;
 mod probe;
 mod report;
 mod secret;
@@ -33,6 +34,7 @@ mod state;
 mod table;
 mod test_notify;
 mod tls;
+mod tui;
 mod watch;
 
 use std::process::ExitCode;
@@ -57,7 +59,7 @@ fn run() -> Result<ExitCode, String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => output::print(cli::USAGE)?,
         Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,
-        Command::Watch(path) => watch::run(path)?,
+        Command::Watch(path, view) => watch::run(path, view)?,
         Command::CheckConfig(path) => check_config::run(&path)?,
         Command::Launchd(path) => launchd::run(&path)?,
         Command::CheckOnce(path, format) => {

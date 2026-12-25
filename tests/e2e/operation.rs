@@ -105,6 +105,14 @@ fn statistics_are_saved_when_the_program_is_stopped() {
 }
 
 #[test]
+fn the_live_screen_needs_a_terminal() {
+    let config_path = write_config(&config(&unused_url(), &unused_url()));
+    let output = command().arg("--tui").arg(&config_path).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "error: --tui needs a terminal\n");
+}
+
+#[test]
 fn the_service_definition_names_every_secret_but_no_value() {
     let extra = "\nsecret_headers = { Authorization = 'SHOP_AUTH' }\n";
     let config_path = write_config(&(config(&unused_url(), &unused_url()) + extra));

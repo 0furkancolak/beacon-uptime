@@ -1,7 +1,8 @@
 //! Continuous mode: turns events into notifications, saved state and tables.
 
+use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
 use crate::alert::Notification;
@@ -11,15 +12,18 @@ use crate::config::Config;
 use crate::dispatcher::Dispatcher;
 use crate::monitored_site::{Change, MonitoredSite};
 use crate::output::BackgroundOutput;
+use crate::overview::Overview;
 use crate::signals::{self, Signal};
 use crate::state::{LoadError, OpenError, SavedState, StateFile};
 use crate::table;
+use crate::tui::{self, Tui, Update};
 
 #[cfg(test)]
 mod tests;
 
 /// A slow site holds back the first table at most this long.
 const FIRST_RESULTS_WAIT: Duration = Duration::from_secs(2);
+const LIVE_SCREEN_INTERVAL: Duration = Duration::from_secs(1);
 const CHANGE_GROUPING_TIME: Duration = Duration::from_millis(200);
 /// Outages and notifications are saved at once, statistics at most this much later.
 const STATISTICS_SAVE_DELAY: Duration = Duration::from_secs(60);
@@ -32,17 +36,17 @@ struct Watcher {
     sites: Vec<MonitoredSite>,
     dispatcher: Dispatcher,
     state_file: Option<StateFile>,
-    screen: BackgroundOutput,
+    display: Display,
     diagnostics: BackgroundOutput,
     next_table_at: Instant,
     /// `None` while the file is up to date.
     next_save_at: Option<Instant>,
 }
 
-/// Returns only on an error; the program is normally stopped with a signal.
-pub fn run(config_path: PathBuf) -> Result<(), String> {
+/// Returns when the user closes the live screen; otherwise the program is stopped with a signal.
+pub fn run(config_path: PathBuf, view: View) -> Result<(), String> {
     let config = Config::load(&config_path)?;
-    let diagnostics = BackgroundOutput::stderr();
+    let (opening, diagnostics) = prepare_display(view)?;
     let state_file = open_state_file(&config, &diagnostics)?;
     let mut state = load_state(state_file.as_ref(), &diagnostics);
     let sites = MonitoredSite::restore_all(&config, &mut state);
@@ -55,9 +59,12 @@ pub fn run(config_path: PathBuf) -> Result<(), String> {
         dispatcher,
         sites,
         state_file,
-        screen: BackgroundOutput::stdout(),
+        display: opening.open(&sender)?,
         diagnostics,
-        next_table_at: Instant::now() + config.table_interval,
+        next_table_at: match view {
+            View::Tables => Instant::now() + config.table_interval,
+            View::LiveScreen => Instant::now(),
+        },
         next_save_at: None,
         config,
         config_path,
@@ -65,6 +72,46 @@ pub fn run(config_path: PathBuf) -> Result<(), String> {
     };
     signals::listen(sender)?;
     watcher.run(&events)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Tables,
+    LiveScreen,
+}
+
+enum Display {
+    Tables(BackgroundOutput),
+    LiveScreen(Tui),
+}
+
+/// A live screen is opened last, so that errors before it stay readable.
+enum OpeningDisplay {
+    Tables,
+    LiveScreen(SyncSender<Update>, Receiver<Update>),
+}
+
+fn prepare_display(view: View) -> Result<(OpeningDisplay, BackgroundOutput), String> {
+    match view {
+        View::Tables => Ok((OpeningDisplay::Tables, BackgroundOutput::stderr())),
+        View::LiveScreen => {
+            Tui::check_terminal()?;
+            let (messages, receiver) = tui::updates();
+            let opening = OpeningDisplay::LiveScreen(messages.update_sender(), receiver);
+            Ok((opening, BackgroundOutput::start(messages)))
+        }
+    }
+}
+
+impl OpeningDisplay {
+    fn open(self, events: &Sender<Event>) -> Result<Display, String> {
+        match self {
+            Self::Tables => Ok(Display::Tables(BackgroundOutput::stdout())),
+            Self::LiveScreen(updates, receiver) => {
+                Tui::open(updates, receiver, events.clone()).map(Display::LiveScreen)
+            }
+        }
+    }
 }
 
 fn open_state_file(config: &Config, diagnostics: &BackgroundOutput) -> Result<Option<StateFile>, String> {
@@ -105,11 +152,13 @@ impl Watcher {
             // Saved before they are handed over, so an interruption cannot lose a notification.
             self.save_if_due();
             self.dispatcher.send_due()?;
-            self.print_table_if_due()?;
+            self.show_if_due()?;
 
             let first_event = events.recv_timeout(self.time_to_next_deadline()).ok();
             for event in first_event.into_iter().chain(events.try_iter()) {
-                self.apply(event)?;
+                if self.apply(event)?.is_break() {
+                    return Ok(());
+                }
             }
         }
     }
@@ -120,7 +169,7 @@ impl Watcher {
         deadline.saturating_duration_since(Instant::now())
     }
 
-    fn apply(&mut self, event: Event) -> Result<(), String> {
+    fn apply(&mut self, event: Event) -> Result<ControlFlow<()>, String> {
         match event {
             Event::Checked { site, .. } | Event::CertificateRead { site, .. }
                 if site.generation != self.checks.generation => {}
@@ -148,10 +197,15 @@ impl Watcher {
             }
             Event::Signal(Signal::Stop(signal)) => {
                 self.save_now();
+                self.display.close();
                 signal.end_process()?;
             }
+            Event::QuitRequested => {
+                self.save_now();
+                return Ok(ControlFlow::Break(()));
+            }
         }
-        Ok(())
+        Ok(ControlFlow::Continue(()))
     }
 
     /// Changes nothing unless the whole new configuration can be used.
@@ -227,14 +281,32 @@ impl Watcher {
         }
     }
 
-    fn print_table_if_due(&mut self) -> Result<(), String> {
+    fn show_if_due(&mut self) -> Result<(), String> {
         if Instant::now() < self.next_table_at {
             return Ok(());
         }
-        self.next_table_at = Instant::now() + self.config.table_interval;
         let now = Timestamp::now();
-        let table = table::render(&self.sites, self.config.certificate_warning, now);
-        self.screen.write(format!("{now}\n{table}\n")).map_err(|_| "the output was closed".into())
+        match &self.display {
+            Display::Tables(screen) => {
+                self.next_table_at = Instant::now() + self.config.table_interval;
+                let table = table::render(&self.sites, self.config.certificate_warning, now);
+                screen.write(format!("{now}\n{table}\n")).map_err(|_| "the output was closed".into())
+            }
+            Display::LiveScreen(screen) => {
+                self.next_table_at = Instant::now() + LIVE_SCREEN_INTERVAL;
+                screen.show(Overview::new(&self.sites, now));
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Display {
+    /// Gives the terminal back before the process ends without running destructors.
+    fn close(&mut self) {
+        if let Self::LiveScreen(_) = self {
+            *self = Self::Tables(BackgroundOutput::stdout());
+        }
     }
 }
 

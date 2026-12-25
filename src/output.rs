@@ -29,7 +29,7 @@ impl BackgroundOutput {
         Self::start(io::stderr())
     }
 
-    fn start(stream: impl Write + Send + 'static) -> Self {
+    pub fn start(stream: impl Write + Send + 'static) -> Self {
         let (queue, texts) = mpsc::sync_channel(QUEUE_CAPACITY);
         thread::spawn(move || write_all(stream, &texts));
         Self { queue }
