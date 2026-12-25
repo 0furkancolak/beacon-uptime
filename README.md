@@ -62,7 +62,7 @@ blog  UP      0         2 ms  4s ago   100.00%  2 ms     ok
 2026-12-24 23:24:21 UTC  notification sent: DOWN shop
 ```
 
-Program Ctrl+C ile durdurulabilir. `UP 24H` son 24 saatte başarılı olan kontrollerin yüzdesidir, `AVG 24H` başarılı kontrollerin ortalama yanıt süresidir.
+Program Ctrl+C ile durdurulabilir. Çıktısını yazdığı terminal penceresi kapatılırsa da durumu kaydedip durur; pencereden bağımsız çalışması için `nohup` kullanılabilir veya iki çıktı da dosyaya yönlendirilebilir. `UP 24H` son 24 saatte başarılı olan kontrollerin yüzdesidir, `AVG 24H` başarılı kontrollerin ortalama yanıt süresidir.
 
 ### Komutlar
 
@@ -167,7 +167,7 @@ Bakım aralığı ya `start` ve `end` (`"2026-12-25 02:00"`) ya da `daily_start`
 
 ### macOS'ta arka planda çalıştırma (launchd)
 
-**Bu bölüm denenmedi:** Geliştirme Linux'ta yapıldığı için launchd ve anahtar zinciri ile çalıştırılmadı; üretilen dosyanın yalnızca geçerli bir plist olduğu denetlendi. Hizmet tanımı şöyle üretilebilir:
+**Bu bölüm tam denenmedi:** launchd ve gerçek anahtar zinciri ile çalıştırılmadı. macOS 27.3'te (Apple M4) üretilen dosyanın geçerli bir plist olduğu denetlendi ve içindeki komut, sahte bir `security` programıyla elle çalıştırıldı. Hizmet tanımı şöyle üretilebilir:
 
 ```sh
 beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist
@@ -215,7 +215,7 @@ Kod `src/` altında konuya göre ayrılmıştır: `probe` yoklar, `health` ve `s
 cargo test --locked
 ```
 
-Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları kullanır, gerçek bir bildirim servisine bağlanmaz.
+`tests/e2e/macos.rs` yalnızca macOS'ta çalışır. Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları kullanır, gerçek bir bildirim servisine bağlanmaz.
 
 ## Sınırlar
 
@@ -236,8 +236,10 @@ Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları ku
 - Sertifika tarihi vekil sunucu kullanılmadan, doğrudan bağlantıyla okunur. Doğrudan erişim yoksa bu uyarı çalışmaz ve nedeni saatte bir stderr'e yazılır.
 - `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` ve `NO_PROXY` ortam değişkenleri uygulanır; vekil sunucu varsa sonuç onun üzerinden görülen durumdur.
 - Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa kanala gider.
+- Açık dosya sınırı macOS'ta açılışta 10.240'a yükseltilir (sistemin varsayılanı 256'dır). Diğer sistemlerde olduğu gibi bırakılır.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
-- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; canlı ekran Linux'ta sanal bir terminalde denendi. macOS'ta (Apple Silicon) derlenmedi ve çalıştırılmadı; macOS paketi, launchd ve anahtar zinciri de denenmedi. Kodda macOS'a özgü tek bölüm `launchd` komutunun ürettiği metindir. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; geliştirme ortamının ağı kısıtlı olduğundan internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
+- **Denendi:** Program Linux'ta ve macOS 27.3'te (Apple M4) derlenip yerel sahte sunucularla çalıştırıldı. macOS'ta HTTP, HTTPS, TCP ve DNS kontrolleri, bildirim ve yeniden deneme, yeniden başlatma, sinyaller, 256 açık dosya sınırıyla 200 site ve sanal bir terminalde tablo ile canlı ekran denendi.
+- **Denenmedi:** macOS paketi, launchd hizmeti, gerçek anahtar zinciri ve bilgisayar uykudan uyandıktan sonraki davranış denenmedi. DNS kontrolü macOS'ta yalnızca bilgisayarın kendisinin yanıtladığı adlarla denendi. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
 
 ## Lisans
 

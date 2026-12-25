@@ -61,7 +61,8 @@ Other channels, maintenance periods, slowness alerts, reminders, summaries and t
 - Nothing is checked while the computer is asleep or the program is not running.
 - Times are shown in UTC. `utc_offset` is fixed and does not follow daylight saving time.
 - Certificates are verified with built-in root certificates, not those of the system. Use `ca_file` for a private authority.
-- It was developed and tested on Linux with local test servers. macOS, launchd and the real notification services have not been tested yet.
+- Closing the terminal window stops the program. Use `nohup`, or send both outputs to files, to keep it running.
+- It was tested on Linux and on macOS 27.3 (Apple M4) with local test servers. The macOS package, launchd, the real keychain, real name servers, the behaviour after sleep and the real notification services have not been tested yet.
 
 ## License
 
