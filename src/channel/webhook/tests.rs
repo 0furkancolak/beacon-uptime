@@ -1,7 +1,12 @@
 use super::*;
 
 fn notification(text: &str) -> Notification {
-    Notification { kind: Kind::Down, site: Some("shop".into()), text: text.into(), ..Notification::default() }
+    Notification {
+        kind: Kind::Down,
+        sites: vec!["shop".into()],
+        text: text.into(),
+        ..Notification::default()
+    }
 }
 
 #[test]
@@ -23,5 +28,5 @@ fn discord_text_is_shortened_and_mentions_nobody() {
 #[test]
 fn the_generic_webhook_names_the_event_and_the_site() {
     let json: Value = serde_json::from_str(&body(WebhookFormat::Json, &notification("x"))).unwrap();
-    assert_eq!((&json["event"], &json["site"]), (&json!("down"), &json!("shop")));
+    assert_eq!((&json["event"], &json["sites"]), (&json!("down"), &json!(["shop"])));
 }

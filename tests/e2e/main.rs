@@ -4,6 +4,7 @@ mod certificate;
 mod channels;
 mod check_once;
 mod outage_history;
+mod quiet_and_slow;
 mod site_types;
 mod state;
 mod support;

@@ -36,6 +36,19 @@ const FIELD_NAMES: &[&str] = &[
     "follow_redirects",
     "json_field",
     "json_equals",
+    "group",
+    "slow_ms",
+    "slow_threshold",
+    "reminder_secs",
+    "utc_offset",
+    "maintenance",
+    "start",
+    "end",
+    "daily_start",
+    "daily_end",
+    "days",
+    "sites",
+    "groups",
 ];
 
 pub fn describe(text: &str, error: &toml::de::Error) -> String {

@@ -73,7 +73,7 @@ fn every_channel_type_gets_the_outage_in_its_own_format() {
     }
 
     let webhook = json_body(&channels.webhook, 0);
-    assert_eq!((webhook["event"].as_str(), webhook["site"].as_str()), (Some("down"), Some("shop")));
+    assert_eq!((webhook["event"].as_str(), webhook["sites"][0].as_str()), (Some("down"), Some("shop")));
     assert!(json_body(&channels.slack, 0)["text"].as_str().unwrap().contains("DOWN: shop"));
     assert!(json_body(&channels.discord, 0)["content"].as_str().unwrap().contains("DOWN: shop"));
     let ntfy = &channels.ntfy.requests()[0];

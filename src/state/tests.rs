@@ -26,10 +26,16 @@ fn sample_state() -> SavedState {
     let site = SavedSite {
         name: "home".into(),
         url: "https://example.com/".into(),
-        outage: Some(Outage { since, consecutive_failures: 4, reason: "timed out".into() }),
+        outage: Some(Outage {
+            since,
+            consecutive_failures: 4,
+            reason: "timed out".into(),
+            notified_at: Some(since),
+        }),
         history: History::default(),
         daily: DailyHistory::default(),
         outages: OutageLog::default(),
+        slow_since: Some(since),
         warned_certificates: vec![since],
     };
     let notification =

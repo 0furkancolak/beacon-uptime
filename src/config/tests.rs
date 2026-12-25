@@ -12,6 +12,12 @@ impl Site {
     }
 }
 
+impl Rules {
+    pub fn with_failure_threshold(failure_threshold: u64) -> Self {
+        Self { failure_threshold, slow_threshold: 2, reminder_interval: None }
+    }
+}
+
 fn parse(text: &str) -> Result<Config, String> {
     Config::parse(text, Path::new("/etc/beacon/sites.toml"))
 }
@@ -41,7 +47,7 @@ fn site_with(extra: &str) -> String {
 #[test]
 fn omitted_fields_get_defaults() {
     let config = parse(MINIMAL_SITE).unwrap();
-    assert_eq!(config.failure_threshold, 3);
+    assert_eq!(config.rules.failure_threshold, 3);
     assert_eq!(config.table_interval, Duration::from_secs(60));
     assert_eq!(telegram_base_url(&config), "https://api.telegram.org");
     assert_eq!(config.channels[0].name, DEFAULT_CHANNEL);
@@ -70,7 +76,7 @@ fn every_field_is_read() {
         expected_text = 'ready'
     ";
     let config = parse(text).unwrap();
-    assert_eq!(config.failure_threshold, 5);
+    assert_eq!(config.rules.failure_threshold, 5);
     assert_eq!(config.table_interval, Duration::from_secs(7));
     assert_eq!(telegram_base_url(&config), "http://127.0.0.1:9000");
     let site = &config.sites[0];
@@ -285,4 +291,44 @@ fn request_settings_that_cannot_work_are_refused() {
     }
     let error = error_of(&site_with("secret_headers = { Authorization = 'Bearer secret' }"));
     assert!(error.contains("environment variable") && !error.contains("Bearer"), "{error}");
+}
+
+fn with_maintenance(maintenance: &str) -> Result<Config, String> {
+    parse(&format!(
+        "utc_offset = '+03:00'\n[[maintenance]]\n{maintenance}\n
+         [[site]]\nname = 'a'\nurl = 'http://a/'\ngroup = 'web'\n
+         [[site]]\nname = 'b'\nurl = 'http://b/'\n"
+    ))
+}
+
+#[test]
+fn maintenance_belongs_to_the_named_sites_and_groups() {
+    let sites_in = |scope: &str| -> Vec<String> {
+        let config =
+            with_maintenance(&format!("daily_start = '01:00'\ndaily_end = '02:00'\n{scope}")).unwrap();
+        let affected = config.sites.iter().filter(|site| !site.maintenance.is_empty());
+        affected.map(Site::label).collect()
+    };
+    assert_eq!(sites_in(""), ["web/a", "b"]);
+    assert_eq!(sites_in("groups = ['web']"), ["web/a"]);
+    assert_eq!(sites_in("sites = ['b']"), ["b"]);
+    assert_eq!(sites_in("sites = []"), Vec::<String>::new());
+}
+
+#[test]
+fn unclear_maintenance_is_refused() {
+    let refused = [
+        ("start = '2026-12-25 02:00'", "needs either"),
+        ("start = '2026-12-25 02:00'\nend = '2026-12-25 01:00'", "later than start"),
+        ("start = 'tomorrow'\nend = '2026-12-25 01:00'", "start must look like"),
+        ("daily_start = '02:00'\ndaily_end = '02:00'", "must differ"),
+        ("daily_start = '02:00'\ndaily_end = '03:00'\ndays = ['Sunday']", "lower-case"),
+        ("daily_start = '02:00'\ndaily_end = '03:00'\ndays = []", "days is empty"),
+        ("daily_start = '02:00'\ndaily_end = '03:00'\nsites = ['c']", "site that does not exist"),
+        ("daily_start = '02:00'\ndaily_end = '03:00'\ngroups = ['c']", "group that does not exist"),
+    ];
+    for (maintenance, expected) in refused {
+        let error = with_maintenance(maintenance).unwrap_err();
+        assert!(error.contains(expected) && error.contains("maintenance number 1"), "{maintenance}\n{error}");
+    }
 }

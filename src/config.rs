@@ -11,7 +11,10 @@ use serde::Deserialize;
 use ureq::http::Uri;
 use ureq::http::uri::Authority;
 
+use crate::local_time::UtcOffset;
+
 mod channel;
+mod maintenance;
 mod site;
 mod toml_error;
 
@@ -19,6 +22,7 @@ pub use channel::{
     ChannelConfig, ChannelKind, DEFAULT_CHANNEL, TelegramSettings, WebhookFormat, WebhookSettings,
 };
 use channel::{RawChannel, RawTelegram};
+use maintenance::RawMaintenance;
 use site::RawSite;
 pub use site::{ExpectedJson, HttpTarget, RequestBody, Site, Target};
 
@@ -32,11 +36,12 @@ const INTERVAL_SECS: RangeInclusive<u64> = 1..=86_400;
 const CERTIFICATE_WARNING_DAYS: RangeInclusive<u64> = 0..=365;
 const SECS_PER_DAY: u64 = 24 * 60 * 60;
 const DEFAULT_STATE_EXTENSION: &str = "state.json";
-const FAILURE_THRESHOLD: RangeInclusive<u64> = 1..=100;
+const CONSECUTIVE_CHECKS: RangeInclusive<u64> = 1..=100;
+const REMINDER_SECS: RangeInclusive<u64> = 0..=30 * SECS_PER_DAY;
 
 #[derive(Debug)]
 pub struct Config {
-    pub failure_threshold: u64,
+    pub rules: Rules,
     pub table_interval: Duration,
     pub channels: Vec<ChannelConfig>,
     /// `None` if the state is not to be kept.
@@ -46,11 +51,25 @@ pub struct Config {
     pub sites: Vec<Site>,
 }
 
+/// What it takes until something is notified, the same for all sites.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rules {
+    pub failure_threshold: u64,
+    pub slow_threshold: u64,
+    /// `None` if a lasting outage is not to be repeated.
+    pub reminder_interval: Option<Duration>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     #[serde(default = "default_failure_threshold")]
     failure_threshold: u64,
+    #[serde(default = "default_slow_threshold")]
+    slow_threshold: u64,
+    #[serde(default)]
+    reminder_secs: u64,
+    utc_offset: Option<String>,
     #[serde(default = "default_interval_secs")]
     table_interval_secs: u64,
     #[serde(default = "default_certificate_warning_days")]
@@ -62,11 +81,17 @@ struct RawConfig {
     telegram: RawTelegram,
     #[serde(default, rename = "channel")]
     channels: Vec<RawChannel>,
+    #[serde(default)]
+    maintenance: Vec<RawMaintenance>,
     #[serde(default, rename = "site")]
     sites: Vec<RawSite>,
 }
 
 fn default_failure_threshold() -> u64 {
+    3
+}
+
+fn default_slow_threshold() -> u64 {
     3
 }
 
@@ -92,10 +117,14 @@ impl Config {
 
     fn parse(text: &str, config_path: &Path) -> Result<Self, String> {
         let raw: RawConfig = toml::from_str(text).map_err(|error| toml_error::describe(text, &error))?;
-        check_range("failure_threshold", raw.failure_threshold, &FAILURE_THRESHOLD)?;
+        check_range("failure_threshold", raw.failure_threshold, &CONSECUTIVE_CHECKS)?;
+        check_range("slow_threshold", raw.slow_threshold, &CONSECUTIVE_CHECKS)?;
+        check_range("reminder_secs", raw.reminder_secs, &REMINDER_SECS)?;
         check_range("table_interval_secs", raw.table_interval_secs, &INTERVAL_SECS)?;
         check_range("certificate_warning_days", raw.certificate_warning_days, &CERTIFICATE_WARNING_DAYS)?;
         let channels = channel::validate(raw.channels, &raw.telegram)?;
+
+        let utc_offset = parse_utc_offset(raw.utc_offset.as_deref())?;
 
         // Relative paths belong to the configuration, not to the directory the program was started in.
         let directory = config_path.parent().unwrap_or(Path::new(""));
@@ -103,16 +132,28 @@ impl Config {
             Some(file) => directory.join(file),
             None => config_path.with_extension(DEFAULT_STATE_EXTENSION),
         };
+        let mut sites = site::validate(raw.sites, directory, &channels)?;
+        maintenance::assign(raw.maintenance, utc_offset, &mut sites)?;
         let warning_days = Some(raw.certificate_warning_days).filter(|days| *days > 0);
         Ok(Self {
-            failure_threshold: raw.failure_threshold,
+            rules: Rules {
+                failure_threshold: raw.failure_threshold,
+                slow_threshold: raw.slow_threshold,
+                reminder_interval: Some(raw.reminder_secs).filter(|secs| *secs > 0).map(Duration::from_secs),
+            },
             table_interval: Duration::from_secs(raw.table_interval_secs),
             state_path: raw.save_state.then_some(state_path),
             certificate_warning: warning_days.map(|days| Duration::from_secs(days * SECS_PER_DAY)),
-            sites: site::validate(raw.sites, directory, &channels)?,
+            sites,
             channels,
         })
     }
+}
+
+fn parse_utc_offset(text: Option<&str>) -> Result<UtcOffset, String> {
+    text.map_or(Ok(UtcOffset::default()), |text| {
+        text.parse().map_err(|reason| format!("utc_offset {reason}"))
+    })
 }
 
 fn read_limited(path: &Path) -> Result<String, String> {

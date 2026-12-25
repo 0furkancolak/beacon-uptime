@@ -59,7 +59,7 @@ fn site_history(monitored: &MonitoredSite, now: Timestamp) -> SiteHistory {
     let finished = monitored.outages.newest_first();
     let finished = finished.map(|outage| entry(outage.since, Some(outage.until), &outage.reason, now));
     SiteHistory {
-        name: monitored.site.name.clone(),
+        name: monitored.site.label(),
         uptime_24h_percent: monitored.history.statistics(now).uptime_percent(),
         uptime_7d_percent: monitored.daily.uptime_percent(WEEK_DAYS, now),
         uptime_30d_percent: monitored.daily.uptime_percent(MONTH_DAYS, now),

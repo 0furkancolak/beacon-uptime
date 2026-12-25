@@ -51,6 +51,8 @@ pub struct SavedSite {
     pub daily: DailyHistory,
     #[serde(default)]
     pub outages: OutageLog,
+    #[serde(default)]
+    pub slow_since: Option<Timestamp>,
     /// Expiry dates of the certificates that were already warned about.
     pub warned_certificates: Vec<Timestamp>,
 }

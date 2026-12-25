@@ -114,9 +114,9 @@ impl Watcher {
     fn apply(&mut self, event: Event) {
         match event {
             Event::Checked { site_index, result } => {
-                let (change, notification) = self.sites[site_index].record_check(result);
+                let (change, notifications) = self.sites[site_index].record_check(result);
                 self.save_within(STATISTICS_SAVE_DELAY);
-                if let Some(notification) = notification {
+                for notification in notifications {
                     self.queue(site_index, &notification);
                 }
                 if let Some(delay) = table_delay(change, self.start_phase()) {

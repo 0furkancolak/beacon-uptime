@@ -1,12 +1,12 @@
 use super::*;
-use crate::config::Site;
+use crate::config::{Rules, Site};
 
 const CHECKED_AT_SECS: u64 = 1000;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn site(name: &str, failure_threshold: u64, outcomes: &[Outcome]) -> MonitoredSite {
     let site = Site { name: name.into(), ..Site::example() };
-    let mut monitored = MonitoredSite::new(site, failure_threshold, None);
+    let mut monitored = MonitoredSite::new(site, &Rules::with_failure_threshold(failure_threshold), None);
     for outcome in outcomes {
         monitored.record_check(CheckResult {
             outcome: outcome.clone(),

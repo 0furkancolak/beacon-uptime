@@ -12,7 +12,9 @@ use ureq::http::{HeaderName, HeaderValue, Method};
 
 use super::channel::variable;
 use super::{ChannelConfig, INTERVAL_SECS, check_name, check_range, parse_http_url, read_limited};
+use crate::clock::Timestamp;
 use crate::http::Redirects;
+use crate::maintenance::Maintenance;
 use crate::secret::EnvVariable;
 use crate::tls::TrustedRoots;
 
@@ -22,6 +24,7 @@ const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_HEADERS: usize = 50;
 const MAX_HOST_BYTES: usize = 253;
 const TIMEOUT_SECS: RangeInclusive<u64> = 1..=300;
+const SLOW_MS: RangeInclusive<u64> = 1..=300_000;
 const EXPECTED_STATUS: RangeInclusive<u64> = 200..=599;
 /// The HTTP client sets these itself.
 const RESERVED_HEADERS: [&str; 4] = ["content-length", "transfer-encoding", "connection", "host"];
@@ -34,6 +37,10 @@ pub struct Site {
     pub timeout: Duration,
     /// Indices into `Config::channels`.
     pub channel_indices: Vec<usize>,
+    pub group: Option<String>,
+    /// An answer that takes longer counts as slow.
+    pub slow_limit: Option<Duration>,
+    pub maintenance: Vec<Maintenance>,
 }
 
 /// What is checked, and how.
@@ -73,6 +80,18 @@ pub struct ExpectedJson {
 }
 
 impl Site {
+    /// The name as shown to people.
+    pub fn label(&self) -> String {
+        match &self.group {
+            Some(group) => format!("{group}/{}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    pub fn is_in_maintenance(&self, now: Timestamp) -> bool {
+        self.maintenance.iter().any(|maintenance| maintenance.covers(now))
+    }
+
     /// Shown to people, and together with the name identifies the site in the state file.
     pub fn address(&self) -> String {
         match &self.target {
@@ -95,6 +114,8 @@ pub struct RawSite {
     #[serde(default = "default_timeout_secs")]
     timeout_secs: u64,
     channels: Option<Vec<String>>,
+    group: Option<String>,
+    slow_ms: Option<u64>,
 
     // Only for "tcp".
     address: Option<String>,
@@ -162,11 +183,16 @@ fn validate_site(raw: RawSite, directory: &Path, channels: &[ChannelConfig]) -> 
     check_range("interval_secs", raw.interval_secs, &INTERVAL_SECS)?;
     check_range("timeout_secs", raw.timeout_secs, &TIMEOUT_SECS)?;
     refuse_fields_of_other_types(&raw)?;
+    raw.group.as_deref().map_or(Ok(()), |group| check_name("group", group))?;
+    raw.slow_ms.map_or(Ok(()), |limit| check_range("slow_ms", limit, &SLOW_MS))?;
     Ok(Site {
         name: raw.name.clone(),
         interval: Duration::from_secs(raw.interval_secs),
         timeout: Duration::from_secs(raw.timeout_secs),
         channel_indices: find_channels(raw.channels.as_deref(), channels)?,
+        group: raw.group.clone(),
+        slow_limit: raw.slow_ms.map(Duration::from_millis),
+        maintenance: Vec::new(),
         target: match raw.r#type {
             RawSiteType::Http => Target::Http(validate_http(raw, directory)?),
             RawSiteType::Tcp => validate_tcp(raw.address)?,

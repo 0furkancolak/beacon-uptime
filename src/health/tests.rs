@@ -87,3 +87,18 @@ fn a_second_outage_is_reported_again() {
     assert!(site.pass().is_some());
     assert_eq!(site.fail(), went_down(1, 3));
 }
+
+#[test]
+fn a_lasting_outage_is_repeated_once_per_interval() {
+    const INTERVAL: Duration = Duration::from_secs(10);
+    let mut site = Scenario::new(1);
+    assert!(site.health.outage_to_repeat(INTERVAL, at(100)).is_none());
+    site.fail();
+    assert!(site.health.outage_to_repeat(INTERVAL, at(10)).is_none());
+    assert_eq!(site.health.outage_to_repeat(INTERVAL, at(11)).unwrap().since, at(1));
+    assert!(site.health.outage_to_repeat(INTERVAL, at(20)).is_none());
+
+    let mut restarted = Health::new(1, site.health.outage());
+    assert!(restarted.outage_to_repeat(INTERVAL, at(20)).is_none());
+    assert!(restarted.outage_to_repeat(INTERVAL, at(21)).is_some());
+}

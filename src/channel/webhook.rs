@@ -85,7 +85,7 @@ fn body(format: WebhookFormat, notification: &Notification) -> String {
     match format {
         WebhookFormat::Json => to_json(&json!({
             "event": notification.kind,
-            "site": notification.site,
+            "sites": notification.sites,
             "summary": notification.summary,
             "text": text,
         })),

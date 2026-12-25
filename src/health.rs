@@ -1,5 +1,7 @@
 //! Turns a stream of check results into up and down decisions.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use crate::clock::Timestamp;
@@ -18,7 +20,7 @@ pub enum Status {
 }
 
 impl Status {
-    pub fn json_name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Pending => "pending",
             Self::Up => "up",
@@ -43,6 +45,9 @@ pub struct Outage {
     /// Empty if an older version stored the outage.
     #[serde(default)]
     pub reason: String,
+    /// When people last heard about this outage.
+    #[serde(default)]
+    pub notified_at: Option<Timestamp>,
 }
 
 pub struct Health {
@@ -50,6 +55,7 @@ pub struct Health {
     consecutive_failures: u64,
     first_failure_at: Option<Timestamp>,
     outage_reason: String,
+    notified_at: Option<Timestamp>,
     status: Status,
     last_check: Option<CheckResult>,
 }
@@ -62,6 +68,7 @@ impl Health {
             consecutive_failures: outage.as_ref().map_or(0, |outage| outage.consecutive_failures),
             first_failure_at: outage.as_ref().map(|outage| outage.since),
             status: if outage.is_some() { Status::Down } else { Status::Pending },
+            notified_at: outage.as_ref().and_then(|outage| outage.notified_at),
             outage_reason: outage.map(|outage| outage.reason).unwrap_or_default(),
             last_check: None,
         }
@@ -70,7 +77,23 @@ impl Health {
     pub fn outage(&self) -> Option<Outage> {
         let since = self.first_failure_at.filter(|_| self.status == Status::Down)?;
         let reason = self.outage_reason.clone();
-        Some(Outage { since, consecutive_failures: self.consecutive_failures, reason })
+        let notified_at = self.notified_at;
+        Some(Outage { since, consecutive_failures: self.consecutive_failures, reason, notified_at })
+    }
+
+    /// Returns the outage once per `interval` as long as it lasts.
+    pub fn outage_to_repeat(&mut self, interval: Duration, now: Timestamp) -> Option<Outage> {
+        let outage = self.outage()?;
+        if now.since(outage.notified_at.unwrap_or(outage.since)) < interval {
+            return None;
+        }
+        self.notified_at = Some(now);
+        Some(outage)
+    }
+
+    /// Keeps a result for display that must not change the status.
+    pub fn observe(&mut self, result: CheckResult) {
+        self.last_check = Some(result);
     }
 
     pub fn status(&self) -> Status {
@@ -116,6 +139,7 @@ impl Health {
         }
         self.status = Status::Down;
         self.outage_reason = reason.to_owned();
+        self.notified_at = Some(now);
         Some(Transition::WentDown { failures: self.consecutive_failures, reason: reason.to_owned(), since })
     }
 }

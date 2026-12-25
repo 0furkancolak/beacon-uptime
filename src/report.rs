@@ -18,8 +18,10 @@ struct Report<'a> {
 #[derive(Serialize)]
 struct SiteReport<'a> {
     name: &'a str,
+    group: Option<&'a str>,
     passed: bool,
     status: &'static str,
+    slow: bool,
     failure: Option<&'a str>,
     response_ms: Option<u128>,
     certificate_expires_at: Option<String>,
@@ -49,8 +51,10 @@ fn site_report(monitored: &MonitoredSite, now: Timestamp) -> SiteReport<'_> {
     let statistics = monitored.history.statistics(now);
     SiteReport {
         name: &monitored.site.name,
+        group: monitored.site.group.as_deref(),
+        slow: monitored.slowness.slow_since().is_some(),
         passed: monitored.last_check_passed(),
-        status: monitored.health.status().json_name(),
+        status: monitored.status_name(),
         failure: last_check.and_then(|check| match &check.outcome {
             Outcome::Passed => None,
             Outcome::Failed { reason } => Some(reason.as_str()),

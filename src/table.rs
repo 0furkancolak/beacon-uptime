@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use crate::alert::format_days_left;
 use crate::clock::Timestamp;
-use crate::health::Status;
 use crate::monitored_site::MonitoredSite;
 use crate::probe::{CheckResult, Outcome};
 
@@ -31,6 +30,7 @@ fn site_row(monitored: &MonitoredSite, certificate_warning: Option<Duration>, no
     let last_check = health.last_check();
     let statistics = monitored.history.statistics(now);
     let or_no_value = |value: Option<String>| value.unwrap_or_else(|| NO_VALUE.into());
+    let slowness_note = if monitored.slowness.slow_since().is_some() { ", slow" } else { "" };
     let expiring_certificate = monitored
         .certificate_expires_at
         .filter(|expires_at| certificate_warning.is_some_and(|period| expires_at.since(now) <= period));
@@ -38,28 +38,19 @@ fn site_row(monitored: &MonitoredSite, certificate_warning: Option<Duration>, no
         .map(|expires_at| format!(", certificate expires {}", format_days_left(expires_at, now)))
         .unwrap_or_default();
     [
-        monitored.site.name.clone(),
-        status_label(health.status()).to_owned(),
+        monitored.site.label(),
+        monitored.status_name().to_uppercase(),
         health.consecutive_failures().to_string(),
         or_no_value(last_check.map(|check| milliseconds(check.response_time))),
         or_no_value(last_check.map(|check| age_label(check, now))),
         or_no_value(statistics.uptime_percent().map(|percent| format!("{percent:.2}%"))),
         or_no_value(statistics.average_response.map(milliseconds)),
-        or_no_value(last_check.map(detail)) + &certificate_note,
+        or_no_value(last_check.map(detail)) + slowness_note + &certificate_note,
     ]
 }
 
 fn milliseconds(duration: Duration) -> String {
     format!("{} ms", duration.as_millis())
-}
-
-fn status_label(status: Status) -> &'static str {
-    match status {
-        Status::Pending => "PENDING",
-        Status::Up => "UP",
-        Status::Failing => "FAILING",
-        Status::Down => "DOWN",
-    }
 }
 
 fn age_label(check: &CheckResult, now: Timestamp) -> String {
