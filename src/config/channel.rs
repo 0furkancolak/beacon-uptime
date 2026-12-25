@@ -17,6 +17,15 @@ pub struct ChannelConfig {
     pub kind: ChannelKind,
 }
 
+impl ChannelConfig {
+    pub fn secrets(&self) -> Vec<&EnvVariable> {
+        match &self.kind {
+            ChannelKind::Telegram(telegram) => vec![&telegram.token, &telegram.chat_id],
+            ChannelKind::Webhook(webhook) => [&webhook.url].into_iter().chain(&webhook.token).collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChannelKind {
     Telegram(TelegramSettings),

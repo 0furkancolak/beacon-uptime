@@ -85,7 +85,11 @@ impl Program {
 
     /// Does what Ctrl+C does in a terminal.
     pub fn interrupt(&self) {
-        let status = Command::new("kill").args(["-INT", &self.child.id().to_string()]).status().unwrap();
+        self.send_signal("-INT");
+    }
+
+    pub fn send_signal(&self, option: &str) {
+        let status = Command::new("kill").args([option, &self.child.id().to_string()]).status().unwrap();
         assert!(status.success());
     }
 

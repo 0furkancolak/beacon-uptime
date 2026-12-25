@@ -12,12 +12,16 @@ pub const USAGE: &str = "\
 Polls the sites in a TOML file and reports outages.
 
 Usage: beacon-uptime [--once [--json]] <CONFIG.toml>
+       beacon-uptime check <CONFIG.toml>
        beacon-uptime history [--json] <CONFIG.toml> [SITE]
        beacon-uptime test-notify <CONFIG.toml> [CHANNEL]
+       beacon-uptime launchd <CONFIG.toml>
 
 Commands:
+  check          Validate the configuration and the environment without using the network
   history        Show stored outages and the uptime of the last 24 hours, 7 and 30 days
   test-notify    Send a test message to every channel, or only to the named one
+  launchd        Print a macOS service definition, without installing it
 
 Options:
       --once     Check every site once, print the table and exit (sends no notification)
@@ -34,6 +38,9 @@ Environment:
 Outages and unsent notifications are kept in a state file next to the configuration
 (sites.toml: sites.state.json). Set save_state = false in the configuration to turn this off.
 
+Signals:
+  SIGHUP reads the configuration again. Changed channels need a restart.
+
 Exit codes: 0 success, 1 a check (--once) or a test message failed, 2 usage, configuration
 or runtime error
 ";
@@ -42,6 +49,8 @@ or runtime error
 pub enum Command {
     Watch(PathBuf),
     CheckOnce(PathBuf, Format),
+    CheckConfig(PathBuf),
+    Launchd(PathBuf),
     History { config_path: PathBuf, site: Option<String>, format: Format },
     TestNotify { config_path: PathBuf, channel: Option<String> },
     Help,
@@ -58,6 +67,8 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
         return Ok(Command::Version);
     }
     match args.split_first() {
+        Some((name, rest)) if name == "check" => Ok(Command::CheckConfig(parse_path(rest)?)),
+        Some((name, rest)) if name == "launchd" => Ok(Command::Launchd(parse_path(rest)?)),
         Some((name, rest)) if name == "history" => {
             let (format, rest) = take_json_option(rest);
             let (config_path, site) = parse_path_and_name(&rest)?;
@@ -84,14 +95,18 @@ fn parse_monitoring(args: &[OsString]) -> Result<Command, String> {
         }
     }
 
-    let (path, extra) = parse_path_and_name(&paths)?;
-    if extra.is_some() {
-        return Err("only one configuration file is accepted, see --help".into());
-    }
+    let path = parse_path(&paths)?;
     match (check_once, format) {
         (true, _) => Ok(Command::CheckOnce(path, format)),
         (false, Format::Json) => Err("--json needs --once, see --help".into()),
         (false, Format::Table) => Ok(Command::Watch(path)),
+    }
+}
+
+fn parse_path(args: &[OsString]) -> Result<PathBuf, String> {
+    match parse_path_and_name(args)? {
+        (path, None) => Ok(path),
+        (_, Some(_)) => Err("only one configuration file is accepted, see --help".into()),
     }
 }
 

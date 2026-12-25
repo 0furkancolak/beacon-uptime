@@ -14,7 +14,6 @@ use crate::state::PendingNotification;
 
 pub struct Dispatcher {
     channels: Vec<Channel>,
-    grouping_time: Duration,
     diagnostics: BackgroundOutput,
 }
 
@@ -29,7 +28,6 @@ struct Channel {
 impl Dispatcher {
     pub fn start(
         configs: &[ChannelConfig],
-        grouping_time: Duration,
         pending: Vec<PendingNotification>,
         events: &Sender<Event>,
         diagnostics: &BackgroundOutput,
@@ -46,7 +44,7 @@ impl Dispatcher {
                 hand_over_at: Some(Instant::now()),
             });
         }
-        let dispatcher = Self { channels, grouping_time, diagnostics: diagnostics.clone() };
+        let dispatcher = Self { channels, diagnostics: diagnostics.clone() };
         dispatcher.log_restored(pending.len());
         Ok(dispatcher)
     }
@@ -64,8 +62,8 @@ impl Dispatcher {
     }
 
     /// New notifications wait for a moment, so that similar ones can be sent as one.
-    pub fn queue(&mut self, channel_indices: &[usize], notification: &Notification) {
-        let hand_over_at = Instant::now() + self.grouping_time;
+    pub fn queue(&mut self, channel_indices: &[usize], notification: &Notification, grouping_time: Duration) {
+        let hand_over_at = Instant::now() + grouping_time;
         for index in channel_indices {
             let channel = &mut self.channels[*index];
             if channel.outbox.add(notification.clone()) == Added::DroppedBecauseFull {

@@ -1,6 +1,7 @@
 mod alert;
 mod certificate;
 mod channel;
+mod check_config;
 mod checks;
 mod cli;
 mod clock;
@@ -11,6 +12,7 @@ mod dispatcher;
 mod health;
 mod history;
 mod http;
+mod launchd;
 mod local_time;
 mod maintenance;
 mod merge;
@@ -25,6 +27,7 @@ mod probe;
 mod report;
 mod secret;
 mod show_history;
+mod signals;
 mod slowness;
 mod state;
 mod table;
@@ -54,7 +57,9 @@ fn run() -> Result<ExitCode, String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => output::print(cli::USAGE)?,
         Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,
-        Command::Watch(path) => watch::run(Config::load(&path)?)?,
+        Command::Watch(path) => watch::run(path)?,
+        Command::CheckConfig(path) => check_config::run(&path)?,
+        Command::Launchd(path) => launchd::run(&path)?,
         Command::CheckOnce(path, format) => {
             let config = Config::load(&path)?;
             if once::run(&config, format)? == once::Summary::SomeFailed {

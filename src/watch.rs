@@ -1,15 +1,17 @@
 //! Continuous mode: turns events into notifications, saved state and tables.
 
-use std::sync::mpsc::{self, Receiver};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use crate::alert::Notification;
-use crate::checks::{self, Event, Repeat};
+use crate::checks::{self, Event, Repeat, RunningChecks};
 use crate::clock::Timestamp;
 use crate::config::Config;
 use crate::dispatcher::Dispatcher;
 use crate::monitored_site::{Change, MonitoredSite};
 use crate::output::BackgroundOutput;
+use crate::signals::{self, Signal};
 use crate::state::{LoadError, OpenError, SavedState, StateFile};
 use crate::table;
 
@@ -24,6 +26,9 @@ const STATISTICS_SAVE_DELAY: Duration = Duration::from_secs(60);
 
 struct Watcher {
     config: Config,
+    config_path: PathBuf,
+    checks: RunningChecks,
+    event_sender: Sender<Event>,
     sites: Vec<MonitoredSite>,
     dispatcher: Dispatcher,
     state_file: Option<StateFile>,
@@ -34,22 +39,19 @@ struct Watcher {
     next_save_at: Option<Instant>,
 }
 
-/// Returns only on an error; the program is normally stopped with Ctrl+C.
-pub fn run(config: Config) -> Result<(), String> {
+/// Returns only on an error; the program is normally stopped with a signal.
+pub fn run(config_path: PathBuf) -> Result<(), String> {
+    let config = Config::load(&config_path)?;
     let diagnostics = BackgroundOutput::stderr();
     let state_file = open_state_file(&config, &diagnostics)?;
     let mut state = load_state(state_file.as_ref(), &diagnostics);
     let sites = MonitoredSite::restore_all(&config, &mut state);
 
     let (sender, events) = mpsc::channel();
-    let dispatcher = Dispatcher::start(
-        &config.channels,
-        config.grouping_time,
-        state.pending_notifications,
-        &sender,
-        &diagnostics,
-    )?;
+    let dispatcher = Dispatcher::start(&config.channels, state.pending_notifications, &sender, &diagnostics)?;
+    diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", sites.len()));
     let watcher = Watcher {
+        checks: checks::start(&config, Repeat::Forever, 0, &sender)?,
         dispatcher,
         sites,
         state_file,
@@ -58,9 +60,10 @@ pub fn run(config: Config) -> Result<(), String> {
         next_table_at: Instant::now() + config.table_interval,
         next_save_at: None,
         config,
+        config_path,
+        event_sender: sender.clone(),
     };
-    watcher.diagnostics.log(&format!("watching {} site(s), press Ctrl+C to stop", watcher.sites.len()));
-    checks::start(&watcher.config, Repeat::Forever, &sender)?;
+    signals::listen(sender)?;
     watcher.run(&events)
 }
 
@@ -106,7 +109,7 @@ impl Watcher {
 
             let first_event = events.recv_timeout(self.time_to_next_deadline()).ok();
             for event in first_event.into_iter().chain(events.try_iter()) {
-                self.apply(event);
+                self.apply(event)?;
             }
         }
     }
@@ -117,26 +120,57 @@ impl Watcher {
         deadline.saturating_duration_since(Instant::now())
     }
 
-    fn apply(&mut self, event: Event) {
+    fn apply(&mut self, event: Event) -> Result<(), String> {
         match event {
-            Event::Checked { site_index, result, network } => {
-                let (change, notifications) = self.sites[site_index].record(result, network);
+            Event::Checked { site, .. } | Event::CertificateRead { site, .. }
+                if site.generation != self.checks.generation => {}
+            Event::Checked { site, result, network } => {
+                let (change, notifications) = self.sites[site.index].record(result, network);
                 self.save_within(STATISTICS_SAVE_DELAY);
                 for notification in notifications {
-                    self.queue(site_index, &notification);
+                    self.queue(site.index, &notification);
                 }
                 if let Some(delay) = table_delay(change, self.start_phase()) {
                     self.next_table_at = self.next_table_at.min(Instant::now() + delay);
                 }
             }
-            Event::CertificateRead { site_index, expiry } => self.apply_certificate(site_index, expiry),
+            Event::CertificateRead { site, expiry } => self.apply_certificate(site.index, expiry),
             Event::NotificationDelivered { channel_index } => {
                 if let Some(delivered) = self.dispatcher.confirm(channel_index) {
                     self.save_now();
                     self.dispatcher.log_delivery(&delivered);
                 }
             }
+            Event::Signal(Signal::ReloadConfiguration) => {
+                if let Err(reason) = self.reload() {
+                    self.diagnostics.log(&format!("the old configuration stays in use: {reason}"));
+                }
+            }
+            Event::Signal(Signal::Stop(signal)) => {
+                self.save_now();
+                signal.end_process()?;
+            }
         }
+        Ok(())
+    }
+
+    /// Changes nothing unless the whole new configuration can be used.
+    fn reload(&mut self) -> Result<(), String> {
+        let config = Config::load(&self.config_path)?;
+        if config.channels != self.config.channels || config.state_path != self.config.state_path {
+            return Err("changed channels or another state file need a restart".into());
+        }
+        let generation = self.checks.generation + 1;
+        self.checks = checks::start(&config, Repeat::Forever, generation, &self.event_sender)?;
+
+        let saved_sites = self.sites.iter().map(MonitoredSite::to_saved).collect();
+        let mut state = SavedState::new(saved_sites, Vec::new());
+        self.sites = MonitoredSite::restore_all(&config, &mut state);
+        self.config = config;
+        self.save_within(Duration::ZERO);
+        self.next_table_at = Instant::now() + FIRST_RESULTS_WAIT;
+        self.diagnostics.log(&format!("configuration reloaded, watching {} site(s)", self.sites.len()));
+        Ok(())
     }
 
     fn apply_certificate(&mut self, site_index: usize, expiry: Result<Timestamp, String>) {
@@ -156,7 +190,8 @@ impl Watcher {
     }
 
     fn queue(&mut self, site_index: usize, notification: &Notification) {
-        self.dispatcher.queue(&self.sites[site_index].site.channel_indices, notification);
+        let channel_indices = &self.sites[site_index].site.channel_indices;
+        self.dispatcher.queue(channel_indices, notification, self.config.grouping_time);
         self.save_within(Duration::ZERO);
     }
 

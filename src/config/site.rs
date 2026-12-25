@@ -88,6 +88,17 @@ impl Site {
         }
     }
 
+    pub fn secrets(&self) -> Vec<&EnvVariable> {
+        let Target::Http(http) = &self.target else {
+            return Vec::new();
+        };
+        let mut secrets: Vec<_> = http.secret_headers.iter().map(|(_, variable)| variable).collect();
+        if let Some(RequestBody::Secret(variable)) = &http.body {
+            secrets.push(variable);
+        }
+        secrets
+    }
+
     pub fn is_in_maintenance(&self, now: Timestamp) -> bool {
         self.maintenance.iter().any(|maintenance| maintenance.covers(now))
     }

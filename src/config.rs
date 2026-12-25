@@ -12,6 +12,7 @@ use ureq::http::Uri;
 use ureq::http::uri::Authority;
 
 use crate::local_time::UtcOffset;
+use crate::secret::EnvVariable;
 
 mod channel;
 mod maintenance;
@@ -164,6 +165,21 @@ impl Config {
             sites,
             channels,
         })
+    }
+}
+
+impl Config {
+    /// Every variable that has to be set, each one once.
+    pub fn secrets(&self) -> Vec<&EnvVariable> {
+        let of_channels = self.channels.iter().flat_map(ChannelConfig::secrets);
+        let of_sites = self.sites.iter().flat_map(Site::secrets);
+        let mut unique: Vec<&EnvVariable> = Vec::new();
+        for variable in of_channels.chain(of_sites) {
+            if !unique.contains(&variable) {
+                unique.push(variable);
+            }
+        }
+        unique
     }
 }
 

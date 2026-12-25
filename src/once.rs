@@ -27,7 +27,7 @@ pub enum Summary {
 pub fn run(config: &Config, format: Format) -> Result<Summary, String> {
     let mut sites = MonitoredSite::restore_all(config, &mut load_state(config));
     let (sender, events) = mpsc::channel();
-    checks::start(config, Repeat::Once, &sender)?;
+    let _running = checks::start(config, Repeat::Once, 0, &sender)?;
     drop(sender);
     for event in events {
         record(&mut sites, event);
@@ -56,12 +56,12 @@ fn load_state(config: &Config) -> SavedState {
 
 fn record(sites: &mut [MonitoredSite], event: Event) {
     match event {
-        Event::Checked { site_index, result, network } => {
-            sites[site_index].record(result, network);
+        Event::Checked { site, result, network } => {
+            sites[site.index].record(result, network);
         }
-        Event::CertificateRead { site_index, expiry } => {
-            sites[site_index].certificate_expires_at = expiry.ok();
+        Event::CertificateRead { site, expiry } => {
+            sites[site.index].certificate_expires_at = expiry.ok();
         }
-        Event::NotificationDelivered { .. } => {}
+        Event::NotificationDelivered { .. } | Event::Signal(_) => {}
     }
 }
