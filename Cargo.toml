@@ -21,6 +21,9 @@ toml = { version = "1.2.3", default-features = false, features = ["parse", "serd
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 webpki-roots = "1.0.12"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 # A panicking checker thread must stop the whole program instead of silently leaving its site unwatched.
 [profile.dev]
 panic = "abort"
