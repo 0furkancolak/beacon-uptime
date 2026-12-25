@@ -21,6 +21,7 @@ mod monitored_site;
 mod network;
 mod notifier;
 mod once;
+mod open_files;
 mod outage_log;
 mod outbox;
 mod output;
@@ -60,6 +61,9 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
+    if let Err(error) = open_files::raise_limit() {
+        output::print_diagnostic(&format!("cannot raise the limit of open files: {}", error.kind()));
+    }
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => output::print(cli::USAGE)?,
         Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,

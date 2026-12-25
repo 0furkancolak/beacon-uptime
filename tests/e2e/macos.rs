@@ -1,6 +1,7 @@
 //! Behaviour that differs between macOS and Linux.
 
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::support::{MockServer, Program, Reply, command, unused_url, wait_until, write_config};
 use crate::watch::{CHAT_ID, TOKEN, config, with_rare_tables};
@@ -82,4 +83,18 @@ fn a_reload_request_in_a_terminal_does_not_stop_the_program() {
 
     terminal.window.wait_for_output("configuration reloaded");
     terminal.close_and_wait_for_exit();
+}
+
+#[test]
+fn a_low_limit_of_open_files_does_not_fail_the_checks() {
+    const SITES: usize = 40;
+    let server = MockServer::start(Reply::DelayedOk(Duration::from_secs(2)));
+    let site = |index| format!("[[site]]\nname = 'site-{index}'\nurl = '{}'\n", server.url());
+    let config_path = write_config(&(0..SITES).map(site).collect::<String>());
+
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", "ulimit -Sn 20 && exec \"$0\" --once \"$1\"", env!("CARGO_BIN_EXE_beacon-uptime")]);
+    let output = shell.arg(&config_path).env_clear().output().unwrap();
+
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
 }
