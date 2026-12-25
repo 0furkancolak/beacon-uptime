@@ -1,0 +1,46 @@
+//! Reacts to signals on a thread of its own and passes them on as events.
+
+use std::sync::mpsc::Sender;
+use std::thread;
+
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
+use signal_hook::low_level::emulate_default_handler;
+
+use crate::checks::Event;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    ReloadConfiguration,
+    Stop(StopSignal),
+}
+
+/// The signal that ended the program, which the calling process may want to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StopSignal {
+    number: i32,
+}
+
+pub fn listen(events: Sender<Event>) -> Result<(), String> {
+    let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])
+        .map_err(|error| format!("cannot listen for signals: {}", error.kind()))?;
+    thread::spawn(move || {
+        for number in signals.forever() {
+            let signal = match number {
+                SIGHUP => Signal::ReloadConfiguration,
+                _ => Signal::Stop(StopSignal { number }),
+            };
+            if events.send(Event::Signal(signal)).is_err() {
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
+impl StopSignal {
+    /// Ends the process the way the signal would have done without this program's own handling.
+    pub fn end_process(self) -> Result<(), String> {
+        emulate_default_handler(self.number).map_err(|error| format!("cannot stop: {}", error.kind()))
+    }
+}
