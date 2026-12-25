@@ -3,6 +3,7 @@
 mod certificate;
 mod channels;
 mod check_once;
+mod many_sites;
 mod outage_history;
 mod quiet_and_slow;
 mod site_types;

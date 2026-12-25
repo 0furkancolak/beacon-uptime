@@ -33,6 +33,8 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_NAME_CHARS: usize = 60;
 const MAX_URL_BYTES: usize = 2048;
 const INTERVAL_SECS: RangeInclusive<u64> = 1..=86_400;
+const GROUPING_SECS: RangeInclusive<u64> = 0..=600;
+const MAX_CONNECTIVITY_HOSTS: usize = 5;
 const CERTIFICATE_WARNING_DAYS: RangeInclusive<u64> = 0..=365;
 const SECS_PER_DAY: u64 = 24 * 60 * 60;
 const DEFAULT_STATE_EXTENSION: &str = "state.json";
@@ -43,6 +45,10 @@ const REMINDER_SECS: RangeInclusive<u64> = 0..=30 * SECS_PER_DAY;
 pub struct Config {
     pub rules: Rules,
     pub table_interval: Duration,
+    /// How long a notification waits for similar ones.
+    pub grouping_time: Duration,
+    /// Reachable whenever this computer has a network connection. May be empty.
+    pub connectivity_hosts: Vec<(String, u16)>,
     pub channels: Vec<ChannelConfig>,
     /// `None` if the state is not to be kept.
     pub state_path: Option<PathBuf>,
@@ -70,6 +76,10 @@ struct RawConfig {
     #[serde(default)]
     reminder_secs: u64,
     utc_offset: Option<String>,
+    #[serde(default = "default_grouping_secs")]
+    grouping_secs: u64,
+    #[serde(default)]
+    connectivity_hosts: Vec<String>,
     #[serde(default = "default_interval_secs")]
     table_interval_secs: u64,
     #[serde(default = "default_certificate_warning_days")]
@@ -92,6 +102,10 @@ fn default_failure_threshold() -> u64 {
 }
 
 fn default_slow_threshold() -> u64 {
+    3
+}
+
+fn default_grouping_secs() -> u64 {
     3
 }
 
@@ -124,6 +138,7 @@ impl Config {
         check_range("certificate_warning_days", raw.certificate_warning_days, &CERTIFICATE_WARNING_DAYS)?;
         let channels = channel::validate(raw.channels, &raw.telegram)?;
 
+        check_range("grouping_secs", raw.grouping_secs, &GROUPING_SECS)?;
         let utc_offset = parse_utc_offset(raw.utc_offset.as_deref())?;
 
         // Relative paths belong to the configuration, not to the directory the program was started in.
@@ -141,6 +156,8 @@ impl Config {
                 slow_threshold: raw.slow_threshold,
                 reminder_interval: Some(raw.reminder_secs).filter(|secs| *secs > 0).map(Duration::from_secs),
             },
+            grouping_time: Duration::from_secs(raw.grouping_secs),
+            connectivity_hosts: parse_connectivity_hosts(&raw.connectivity_hosts)?,
             table_interval: Duration::from_secs(raw.table_interval_secs),
             state_path: raw.save_state.then_some(state_path),
             certificate_warning: warning_days.map(|days| Duration::from_secs(days * SECS_PER_DAY)),
@@ -148,6 +165,13 @@ impl Config {
             channels,
         })
     }
+}
+
+fn parse_connectivity_hosts(addresses: &[String]) -> Result<Vec<(String, u16)>, String> {
+    if addresses.len() > MAX_CONNECTIVITY_HOSTS {
+        return Err(format!("connectivity_hosts has more than {MAX_CONNECTIVITY_HOSTS} entries"));
+    }
+    addresses.iter().map(|address| site::parse_host_and_port("connectivity_hosts", address)).collect()
 }
 
 fn parse_utc_offset(text: Option<&str>) -> Result<UtcOffset, String> {

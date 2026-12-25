@@ -32,7 +32,20 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn symbol(self) -> &'static str {
+    pub fn headline(self) -> &'static str {
+        match self {
+            Self::Down => "DOWN",
+            Self::Up => "UP",
+            Self::Reminder => "STILL DOWN",
+            Self::Slow => "SLOW",
+            Self::NormalSpeed => "NORMAL SPEED",
+            Self::Certificate => "CERTIFICATE",
+            Self::Test => "TEST",
+            Self::Unknown => "NOTIFICATION",
+        }
+    }
+
+    pub fn symbol(self) -> &'static str {
         match self {
             Self::Down | Self::Reminder => "🔴",
             Self::Up | Self::NormalSpeed => "🟢",
@@ -51,13 +64,14 @@ pub struct Notification {
     /// Names the event in the log, for example "DOWN shop".
     pub summary: String,
     pub text: String,
-    /// The most important fact, for a line in a list.
+    /// The site and the most important fact, for a line in a list.
     #[serde(default)]
-    pub detail: String,
+    pub short: String,
 }
 
 impl Notification {
-    fn about(site: &Site, kind: Kind, headline: &str, detail: String, facts: &[String]) -> Self {
+    fn about(site: &Site, kind: Kind, fact: &str, facts: &[String]) -> Self {
+        let headline = kind.headline();
         let label = site.label();
         let address = site.address();
         let lines: Vec<String> = facts.iter().map(|fact| format!("\n{fact}")).collect();
@@ -66,7 +80,7 @@ impl Notification {
             sites: vec![site.name.clone()],
             summary: format!("{headline} {label}"),
             text: format!("{} {headline}: {label}\n{address}{}", kind.symbol(), lines.concat()),
-            detail,
+            short: format!("{label}: {fact}"),
         }
     }
 }
@@ -76,12 +90,12 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
         Transition::WentDown { failures, reason, since } => {
             let facts =
                 [format!("{reason} ({})", format_failures(*failures)), format!("Failing since {since}")];
-            Notification::about(site, Kind::Down, "DOWN", reason.clone(), &facts)
+            Notification::about(site, Kind::Down, reason, &facts)
         }
         Transition::Recovered { since, at } => {
             let downtime = format!("Downtime: {}", format_duration(at.since(*since)));
             let facts = [format!("Recovered at {at}"), downtime.clone()];
-            Notification::about(site, Kind::Up, "UP", downtime, &facts)
+            Notification::about(site, Kind::Up, &downtime, &facts)
         }
     }
 }
@@ -89,7 +103,7 @@ pub fn for_transition(site: &Site, transition: &Transition) -> Notification {
 pub fn for_reminder(site: &Site, outage: &Outage, now: Timestamp) -> Notification {
     let duration = format!("Down for {}", format_duration(now.since(outage.since)));
     let facts = [outage.reason.clone(), format!("{duration}, since {}", outage.since)];
-    Notification::about(site, Kind::Reminder, "STILL DOWN", duration, &facts)
+    Notification::about(site, Kind::Reminder, &duration, &facts)
 }
 
 pub fn for_slowness(site: &Site, change: &SlownessChange) -> Notification {
@@ -97,27 +111,27 @@ pub fn for_slowness(site: &Site, change: &SlownessChange) -> Notification {
         SlownessChange::BecameSlow { response_time, limit, checks } => {
             let took = format!("{} ms, limit {} ms", response_time.as_millis(), limit.as_millis());
             let facts = [format!("Answered in {took} ({})", format_slow_checks(*checks))];
-            Notification::about(site, Kind::Slow, "SLOW", took, &facts)
+            Notification::about(site, Kind::Slow, &took, &facts)
         }
         SlownessChange::BecameNormal { response_time, since, at } => {
             let took = format!("{} ms", response_time.as_millis());
             let duration = format_duration(at.since(*since));
             let facts = [format!("Answered in {took}"), format!("Was slow for {duration}")];
-            Notification::about(site, Kind::NormalSpeed, "NORMAL SPEED", took, &facts)
+            Notification::about(site, Kind::NormalSpeed, &took, &facts)
         }
     }
 }
 
 pub fn for_certificate(site: &Site, expires_at: Timestamp, now: Timestamp) -> Notification {
     let expiry = format!("Expires {}, at {expires_at}", format_days_left(expires_at, now));
-    Notification::about(site, Kind::Certificate, "CERTIFICATE", expiry.clone(), &[expiry])
+    Notification::about(site, Kind::Certificate, &expiry, std::slice::from_ref(&expiry))
 }
 
 pub fn for_test(now: Timestamp) -> Notification {
     Notification {
         kind: Kind::Test,
         sites: Vec::new(),
-        detail: String::new(),
+        short: String::new(),
         summary: "TEST".into(),
         text: format!("🔔 TEST: beacon-uptime can reach this channel.\nSent at {now}"),
     }

@@ -1,6 +1,7 @@
 //! Hands notifications to the channels and remembers what each channel has not accepted yet.
 
 use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
 use crate::alert::Notification;
 use crate::channel::Client;
@@ -13,6 +14,7 @@ use crate::state::PendingNotification;
 
 pub struct Dispatcher {
     channels: Vec<Channel>,
+    grouping_time: Duration,
     diagnostics: BackgroundOutput,
 }
 
@@ -20,11 +22,14 @@ struct Channel {
     name: String,
     outbox: Outbox,
     notifier: Notifier,
+    /// `None` if there is nothing new to hand over.
+    hand_over_at: Option<Instant>,
 }
 
 impl Dispatcher {
     pub fn start(
         configs: &[ChannelConfig],
+        grouping_time: Duration,
         pending: Vec<PendingNotification>,
         events: &Sender<Event>,
         diagnostics: &BackgroundOutput,
@@ -38,9 +43,10 @@ impl Dispatcher {
                 name: config.name.clone(),
                 outbox: Outbox::restore(for_channel.map(|pending| pending.notification.clone())),
                 notifier: Notifier::start(channel_index, client, events.clone(), diagnostics.clone()),
+                hand_over_at: Some(Instant::now()),
             });
         }
-        let dispatcher = Self { channels, diagnostics: diagnostics.clone() };
+        let dispatcher = Self { channels, grouping_time, diagnostics: diagnostics.clone() };
         dispatcher.log_restored(pending.len());
         Ok(dispatcher)
     }
@@ -57,18 +63,28 @@ impl Dispatcher {
         }
     }
 
+    /// New notifications wait for a moment, so that similar ones can be sent as one.
     pub fn queue(&mut self, channel_indices: &[usize], notification: &Notification) {
+        let hand_over_at = Instant::now() + self.grouping_time;
         for index in channel_indices {
             let channel = &mut self.channels[*index];
             if channel.outbox.add(notification.clone()) == Added::DroppedBecauseFull {
                 let summary = &notification.summary;
                 self.diagnostics.log(&format!("notification dropped, too many are waiting: {summary}"));
             }
+            channel.hand_over_at.get_or_insert(hand_over_at);
         }
     }
 
-    pub fn send_queued(&mut self) -> Result<(), String> {
-        for channel in &mut self.channels {
+    pub fn next_hand_over_at(&self) -> Option<Instant> {
+        self.channels.iter().filter_map(|channel| channel.hand_over_at).min()
+    }
+
+    pub fn send_due(&mut self) -> Result<(), String> {
+        let now = Instant::now();
+        let is_due = |channel: &&mut Channel| channel.hand_over_at.is_some_and(|at| at <= now);
+        for channel in self.channels.iter_mut().filter(is_due) {
+            channel.hand_over_at = None;
             channel.notifier.send(channel.outbox.hand_over_new())?;
         }
         Ok(())

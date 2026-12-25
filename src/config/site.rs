@@ -224,17 +224,22 @@ fn refuse_fields_of_other_types(raw: &RawSite) -> Result<(), String> {
 }
 
 fn validate_tcp(address: Option<String>) -> Result<Target, String> {
-    const EXPLANATION: &str = "address must look like host:port or [ipv6]:port";
     let address = address.ok_or("missing field `address`")?;
-    let (host, port) = address.rsplit_once(':').ok_or(EXPLANATION)?;
+    let (host, port) = parse_host_and_port("address", &address)?;
+    Ok(Target::Tcp { host, port })
+}
+
+pub fn parse_host_and_port(field: &str, address: &str) -> Result<(String, u16), String> {
+    let explanation = || format!("{field} must look like host:port or [ipv6]:port");
+    let (host, port) = address.rsplit_once(':').ok_or_else(explanation)?;
     let bare_host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
     let is_ambiguous_ipv6 = bare_host.contains(':') && bare_host.len() == host.len();
-    let port = port.parse().ok().filter(|port| *port > 0).ok_or(EXPLANATION)?;
+    let port = port.parse().ok().filter(|port| *port > 0).ok_or_else(explanation)?;
     if is_ambiguous_ipv6 {
-        return Err(EXPLANATION.into());
+        return Err(explanation());
     }
-    check_host("address", bare_host)?;
-    Ok(Target::Tcp { host: bare_host.to_owned(), port })
+    check_host(field, bare_host)?;
+    Ok((bare_host.to_owned(), port))
 }
 
 fn validate_dns(host: Option<String>, expected_ip: Option<IpAddr>) -> Result<Target, String> {

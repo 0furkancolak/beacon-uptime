@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use crate::alert::Notification;
+use crate::merge::merge_similar;
 
 #[cfg(test)]
 mod tests;
@@ -39,8 +40,11 @@ impl Outbox {
         self.waiting.iter()
     }
 
+    /// Similar ones are combined first, which also changes what is still waiting.
     pub fn hand_over_new(&mut self) -> Vec<Notification> {
-        let new = self.waiting.iter().skip(self.handed_over).cloned().collect();
+        let new = self.waiting.split_off(self.handed_over);
+        let new = merge_similar(&Vec::from(new));
+        self.waiting.extend(new.iter().cloned());
         self.handed_over = self.waiting.len();
         new
     }

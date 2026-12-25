@@ -5,6 +5,7 @@ use std::time::Duration;
 use crate::alert::{self, Notification};
 use crate::clock::Timestamp;
 use crate::config::{Config, Rules, Site};
+use crate::connectivity::Network;
 use crate::daily::DailyHistory;
 use crate::health::{Health, Outage, Transition};
 use crate::history::History;
@@ -42,6 +43,7 @@ pub enum Change {
 enum Counting {
     Counted,
     IgnoredInMaintenance,
+    IgnoredWithoutNetwork,
 }
 
 impl MonitoredSite {
@@ -94,18 +96,21 @@ impl MonitoredSite {
         }
     }
 
-    pub fn record_check(&mut self, result: CheckResult) -> (Change, Vec<Notification>) {
+    pub fn record(&mut self, result: CheckResult, network: Network) -> (Change, Vec<Notification>) {
         let is_first_result = self.is_waiting_for_first_result();
         let status_before = self.status_name();
-        let now = result.finished_at;
-
-        let notifications = if self.site.is_in_maintenance(now) {
-            self.counting = Counting::IgnoredInMaintenance;
+        self.counting = if self.site.is_in_maintenance(result.finished_at) {
+            Counting::IgnoredInMaintenance
+        } else if network == Network::Unavailable {
+            Counting::IgnoredWithoutNetwork
+        } else {
+            Counting::Counted
+        };
+        let notifications = if self.counting == Counting::Counted {
+            self.judge(result)
+        } else {
             self.health.observe(result);
             Vec::new()
-        } else {
-            self.counting = Counting::Counted;
-            self.judge(result)
         };
 
         let change = if !notifications.is_empty() {
@@ -146,6 +151,7 @@ impl MonitoredSite {
         match self.counting {
             Counting::Counted => self.health.status().name(),
             Counting::IgnoredInMaintenance => "maintenance",
+            Counting::IgnoredWithoutNetwork => "offline",
         }
     }
 

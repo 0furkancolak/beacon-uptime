@@ -21,6 +21,12 @@ fn failure() -> CheckResult {
     check(Outcome::Failed { reason: "timed out".into() })
 }
 
+impl MonitoredSite {
+    fn record_check(&mut self, result: CheckResult) -> (Change, Vec<Notification>) {
+        self.record(result, Network::Available)
+    }
+}
+
 fn restart(site: &MonitoredSite) -> MonitoredSite {
     monitored(Some(site.to_saved()))
 }
@@ -107,4 +113,16 @@ fn a_lasting_outage_is_repeated_with_its_reason_and_duration() {
     assert_eq!((change, notifications.len()), (Change::Status, 1));
     assert_eq!(notifications[0].summary, "STILL DOWN home");
     assert!(notifications[0].text.contains("\ntimed out\nDown for 336h 0m, since 1970-01-02"));
+}
+
+#[test]
+fn failures_without_a_network_are_not_held_against_the_site() {
+    let mut site = monitored(None);
+    for _ in 0..5 {
+        assert_eq!(site.record(failure(), Network::Unavailable).1, vec![]);
+    }
+    assert_eq!(site.status_name(), "offline");
+    assert_eq!(site.history.statistics(on_day(1)).checks, 0);
+    assert_eq!(site.record_check(failure()), (Change::Status, vec![]));
+    assert_eq!(site.record_check(failure()).1.len(), 1);
 }

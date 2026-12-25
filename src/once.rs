@@ -56,8 +56,8 @@ fn load_state(config: &Config) -> SavedState {
 
 fn record(sites: &mut [MonitoredSite], event: Event) {
     match event {
-        Event::Checked { site_index, result } => {
-            sites[site_index].record_check(result);
+        Event::Checked { site_index, result, network } => {
+            sites[site_index].record(result, network);
         }
         Event::CertificateRead { site_index, expiry } => {
             sites[site_index].certificate_expires_at = expiry.ok();

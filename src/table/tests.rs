@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::{Rules, Site};
+use crate::connectivity::Network;
 
 const CHECKED_AT_SECS: u64 = 1000;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -8,11 +9,12 @@ fn site(name: &str, failure_threshold: u64, outcomes: &[Outcome]) -> MonitoredSi
     let site = Site { name: name.into(), ..Site::example() };
     let mut monitored = MonitoredSite::new(site, &Rules::with_failure_threshold(failure_threshold), None);
     for outcome in outcomes {
-        monitored.record_check(CheckResult {
+        let result = CheckResult {
             outcome: outcome.clone(),
             response_time: Duration::from_millis(42),
             finished_at: Timestamp::from_epoch_secs(CHECKED_AT_SECS),
-        });
+        };
+        monitored.record(result, Network::Available);
     }
     monitored
 }

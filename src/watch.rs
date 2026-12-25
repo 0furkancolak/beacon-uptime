@@ -42,7 +42,13 @@ pub fn run(config: Config) -> Result<(), String> {
     let sites = MonitoredSite::restore_all(&config, &mut state);
 
     let (sender, events) = mpsc::channel();
-    let dispatcher = Dispatcher::start(&config.channels, state.pending_notifications, &sender, &diagnostics)?;
+    let dispatcher = Dispatcher::start(
+        &config.channels,
+        config.grouping_time,
+        state.pending_notifications,
+        &sender,
+        &diagnostics,
+    )?;
     let watcher = Watcher {
         dispatcher,
         sites,
@@ -95,7 +101,7 @@ impl Watcher {
         loop {
             // Saved before they are handed over, so an interruption cannot lose a notification.
             self.save_if_due();
-            self.dispatcher.send_queued()?;
+            self.dispatcher.send_due()?;
             self.print_table_if_due()?;
 
             let first_event = events.recv_timeout(self.time_to_next_deadline()).ok();
@@ -106,15 +112,15 @@ impl Watcher {
     }
 
     fn time_to_next_deadline(&self) -> Duration {
-        let deadline =
-            self.next_save_at.map_or(self.next_table_at, |save_at| save_at.min(self.next_table_at));
+        let others = [self.next_save_at, self.dispatcher.next_hand_over_at()];
+        let deadline = others.into_iter().flatten().fold(self.next_table_at, Instant::min);
         deadline.saturating_duration_since(Instant::now())
     }
 
     fn apply(&mut self, event: Event) {
         match event {
-            Event::Checked { site_index, result } => {
-                let (change, notifications) = self.sites[site_index].record_check(result);
+            Event::Checked { site_index, result, network } => {
+                let (change, notifications) = self.sites[site_index].record(result, network);
                 self.save_within(STATISTICS_SAVE_DELAY);
                 for notification in notifications {
                     self.queue(site_index, &notification);

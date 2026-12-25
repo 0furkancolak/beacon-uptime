@@ -49,6 +49,8 @@ const FIELD_NAMES: &[&str] = &[
     "days",
     "sites",
     "groups",
+    "grouping_secs",
+    "connectivity_hosts",
 ];
 
 pub fn describe(text: &str, error: &toml::de::Error) -> String {
