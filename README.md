@@ -1,21 +1,44 @@
+<img src="assets/logo/logo.svg" width="128" height="128" alt="Işık saçan deniz feneri">
+
 # beacon-uptime
+
+[English](README.en.md)
 
 Siteleri, portları ve alan adlarını düzenli aralıklarla yoklar, durumlarını terminalde gösterir. Bir site art arda N kez başarısız olunca bir kez "düştü", yeniden yanıt verince bir kez "düzeldi" bildirimi gönderir. Bildirimler Telegram'a, ntfy'ye, Slack veya Discord uyumlu bir adrese ya da genel bir webhook'a gidebilir. Yeniden başlatıldığında kaldığı yerden devam eder.
 
-## Çalıştırma
+## Kurulum
 
-Rust 1.89 veya üstü (yalnızca 1.97 ile denendi) ve bir C derleyicisi gerekir. macOS'ta C derleyicisi Xcode Command Line Tools ile gelir. Program şöyle derlenebilir:
+**Paketten:** [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasındaki paketler macOS (Apple Silicon) ve Linux (x86_64) içindir. Henüz yayımlanmış bir sürüm yoksa kaynaktan derleyebilirsiniz. Paketi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
 
 ```sh
-cargo build --release
+tar -xzf beacon-uptime-*.tar.gz        # macOS'ta: unzip beacon-uptime-*.zip
+cd beacon-uptime-*/
+mkdir -p ~/.local/bin && cp beacon-uptime ~/.local/bin/
+```
+
+İndirilen dosya, aynı sayfadaki `SHA256SUMS` ile karşılaştırılabilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk açılışta engeller; System Settings → Privacy & Security altında "Open Anyway" ile izin verebilirsiniz.
+
+**Kaynaktan:** Rust 1.89 veya üstü ve bir C derleyicisi gerekir. macOS'ta C derleyicisi Xcode Command Line Tools ile gelir. Repo klasöründe:
+
+```sh
+cargo install --path . --locked
+```
+
+Bu komut programı `~/.cargo/bin` altına kurar. Yalnızca derlemek için `cargo build --release` kullanılabilir; program `target/release/beacon-uptime` olur.
+
+## Çalıştırma
+
+Pakette ve repoda bulunan örnek ayar kopyalanabilir:
+
+```sh
 cp sites.example.toml sites.toml
 ```
 
 `sites.toml` içindeki siteleri düzenledikten sonra, Telegram ayarı olmadan tek seferlik kontrol yapabilirsiniz:
 
 ```sh
-./target/release/beacon-uptime --once sites.toml
-./target/release/beacon-uptime --once --json sites.toml
+beacon-uptime --once sites.toml
+beacon-uptime --once --json sites.toml
 ```
 
 Sürekli izleme için bot bilgileri ortam değişkenlerinden okunur. Token'ı BotFather'dan alabilirsiniz:
@@ -23,7 +46,7 @@ Sürekli izleme için bot bilgileri ortam değişkenlerinden okunur. Token'ı Bo
 ```sh
 export TELEGRAM_BOT_TOKEN="..."
 export TELEGRAM_CHAT_ID="..."
-./target/release/beacon-uptime sites.toml
+beacon-uptime sites.toml
 ```
 
 Yerel sahte sunucularla yapılan bir denemeden kısaltılmış çıktı:
@@ -214,4 +237,10 @@ Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları ku
 - `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` ve `NO_PROXY` ortam değişkenleri uygulanır; vekil sunucu varsa sonuç onun üzerinden görülen durumdur.
 - Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa kanala gider.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
-- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; canlı ekran Linux'ta sanal bir terminalde denendi. macOS'ta (Apple Silicon), launchd ve anahtar zinciri ile denenmedi. Kodda macOS'a özgü tek bölüm `launchd` komutunun ürettiği metindir. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; geliştirme ortamının ağı kısıtlı olduğundan internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
+- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; canlı ekran Linux'ta sanal bir terminalde denendi. macOS'ta (Apple Silicon) derlenmedi ve çalıştırılmadı; macOS paketi, launchd ve anahtar zinciri de denenmedi. Kodda macOS'a özgü tek bölüm `launchd` komutunun ürettiği metindir. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; geliştirme ortamının ağı kısıtlı olduğundan internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
+
+## Lisans
+
+[MIT](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunları için [SECURITY.md](SECURITY.md), değişiklikler için [CHANGELOG.md](CHANGELOG.md) dosyasına bakabilirsiniz.
+
+beacon-uptime; Telegram, ntfy, Slack ve Discord ile bağlantılı değildir.

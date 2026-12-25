@@ -2,11 +2,14 @@
 name = "beacon-uptime"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/0furkancolak/beacon-uptime"
 readme = "README.md"
 publish = false
 description = "Polls sites and reports outages"
+keywords = ["uptime", "monitoring", "notifications", "tui", "cli"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
