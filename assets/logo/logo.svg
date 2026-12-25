@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="beacon-uptime">
+  <clipPath id="tile"><rect width="1024" height="1024" rx="224"/></clipPath>
+  <!-- Night sky -->
+  <rect width="1024" height="1024" rx="224" fill="#17456b"/>
+  <!-- Light: a wide beam ahead, a faint one behind -->
+  <g clip-path="url(#tile)" fill="#ffc94d">
+    <path d="M512 330 L1024 150 V510 Z"/>
+    <path d="M512 330 L0 220 V440 Z" opacity=".35"/>
+  </g>
+  <!-- Tower -->
+  <path d="M420 440 H604 L664 884 H360 Z" fill="#ffffff"/>
+  <path d="M403.8 560 H620.2 L637.500 688 H386.500 Z" fill="#f0533f"/>
+  <!-- Gallery, lantern and roof -->
+  <rect x="376" y="404" width="272" height="56" rx="16" fill="#0b2338"/>
+  <rect x="432" y="256" width="160" height="148" fill="#fff3c9"/>
+  <path d="M512 136 L624 264 H400 Z" fill="#f0533f"/>
+  <!-- Rock -->
+  <path d="M232 884 H792 Q824 884 824 932 H200 Q200 884 232 884 Z" fill="#0b2338"/>
+</svg>
