@@ -1,26 +1,95 @@
+# Yalnızca [[site]] zorunludur; diğer bütün alanlar isteğe bağlıdır.
+
 # Art arda kaç başarısız kontrolden sonra site düşmüş sayılır (varsayılan 3).
 failure_threshold = 3
 # Durum değişmese de tablonun yeniden yazılma aralığı, saniye (varsayılan 60).
 table_interval_secs = 60
 # HTTPS sertifikasının bitişine kaç gün kala uyarı gönderileceği (varsayılan 14, 0 kapatır).
 certificate_warning_days = 14
+# Süren kesintinin tekrar hatırlatılma aralığı, saniye (varsayılan 0, yani kapalı).
+# reminder_secs = 21600
+# Benzer bildirimlerin tek mesajda toplanması için bekleme süresi (varsayılan 3).
+# grouping_secs = 3
+# Bilgisayarın ağa bağlı olduğunu gösteren adresler. Hiçbirine ulaşılamazsa hatalar sitelere yazılmaz.
+# connectivity_hosts = ["1.1.1.1:443", "8.8.8.8:53"]
+# Aşağıdaki bakım ve özet saatlerinin UTC farkı (varsayılan "+00:00").
+utc_offset = "+03:00"
 # Durum bu dosyanın yanındaki .state.json dosyasında tutulur. İstenirse kapatılabilir ya da taşınabilir.
 # save_state = false
 # state_file = "/baska/bir/yer/durum.json"
+# İzleme sürerken güncellenen durum sayfası. Adresler yalnızca istenirse yazılır.
+# html_file = "durum.html"
+# html_show_addresses = true
+
+# Kanal yazılmazsa TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID ile Telegram kullanılır.
+# Gizli değerler buraya yazılmaz; *_env alanları ortam değişkeninin adını alır.
+# [[channel]]
+# name = "telegram"
+# type = "telegram"
+#
+# [[channel]]
+# name = "telefon"
+# type = "ntfy"            # webhook, slack ve discord da olabilir
+# url_env = "NTFY_URL"
+# token_env = "NTFY_TOKEN"
 
 [[site]]
 name = "example"
 url = "https://example.com/"
-# Aşağıdakiler isteğe bağlıdır; yazılı değerler varsayılanlardır.
+# Yazılı değerler varsayılanlardır.
 interval_secs = 60
 timeout_secs = 10
 expected_status = 200
 # Yanıtın gövdesinde (ilk 1 MiB) bulunması gereken metin; yazılmazsa gövde okunmaz.
 # expected_text = "Example Domain"
+# Yanıt art arda slow_threshold (varsayılan 3) kez bundan uzun sürerse uyarı gider.
+# slow_ms = 2000
+# Yalnızca bu kanallara haber verilir; yazılmazsa hepsine.
+# channels = ["telefon"]
 # Kendi sertifika yetkilisini kullanan siteler için PEM dosyası.
 # ca_file = "ozel-ca.pem"
 
 [[site]]
 name = "redirect"
+group = "web"
 url = "http://example.org/eski-adres"
 expected_status = 301
+# Yeni adrese kadar gitmek için:
+# follow_redirects = true
+
+# [[site]]
+# name = "api"
+# url = "https://api.example.com/health"
+# method = "POST"
+# headers = { Content-Type = "application/json" }
+# secret_headers = { Authorization = "API_AUTH" }
+# body = '{"deep": true}'
+# json_field = "checks.0.state"
+# json_equals = "ok"
+
+# [[site]]
+# name = "database"
+# type = "tcp"
+# address = "db.example.com:5432"
+
+# [[site]]
+# name = "alan-adi"
+# type = "dns"
+# host = "example.com"
+# expected_ip = "192.0.2.10"
+
+# [[maintenance]]
+# daily_start = "02:00"
+# daily_end = "03:00"
+# days = ["sunday"]
+# groups = ["web"]
+
+# [[maintenance]]
+# start = "2026-12-31 22:00"
+# end = "2027-01-01 02:00"
+# sites = ["example"]
+
+# [summary]
+# every = "week"           # veya "day"
+# weekday = "monday"
+# at = "09:00"

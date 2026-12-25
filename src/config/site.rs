@@ -299,8 +299,10 @@ fn check_combinations(target: &HttpTarget) -> Result<(), String> {
         return Err("a HEAD request has no response body to search".into());
     }
     // The other server would receive the secret as well.
-    if target.redirects == Redirects::Follow && !target.secret_headers.is_empty() {
-        return Err("follow_redirects cannot be combined with secret_headers".into());
+    let sends_secret =
+        !target.secret_headers.is_empty() || matches!(target.body, Some(RequestBody::Secret(_)));
+    if target.redirects == Redirects::Follow && sends_secret {
+        return Err("follow_redirects cannot be combined with secret_headers or body_env".into());
     }
     Ok(())
 }

@@ -278,6 +278,7 @@ fn request_settings_that_cannot_work_are_refused() {
         ("method = 'POST'\nbody = 'x'\nbody_env = 'X'", "cannot be combined"),
         ("method = 'HEAD'\nexpected_text = 'x'", "no response body"),
         ("follow_redirects = true\nsecret_headers = { Authorization = 'TOKEN' }", "cannot be combined"),
+        ("method = 'POST'\nfollow_redirects = true\nbody_env = 'BODY'", "cannot be combined"),
         ("headers = { 'bad name' = 'x' }", "invalid name"),
         ("headers = { Accept = \"a\\nb\" }", "invalid value"),
         ("headers = { Content-Length = '5' }", "set automatically"),

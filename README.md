@@ -1,6 +1,6 @@
 # beacon-uptime
 
-Siteleri düzenli aralıklarla yoklar, durumlarını terminalde tablo olarak gösterir. Bir site art arda N kez başarısız olunca Telegram'a bir kez "düştü", yeniden yanıt verince bir kez "düzeldi" bildirimi gönderir. HTTPS sertifikasının süresi dolmaya yakınsa bir kez uyarır. Yeniden başlatıldığında kaldığı yerden devam eder.
+Siteleri, portları ve alan adlarını düzenli aralıklarla yoklar, durumlarını terminalde gösterir. Bir site art arda N kez başarısız olunca bir kez "düştü", yeniden yanıt verince bir kez "düzeldi" bildirimi gönderir. Bildirimler Telegram'a, ntfy'ye, Slack veya Discord uyumlu bir adrese ya da genel bir webhook'a gidebilir. Yeniden başlatıldığında kaldığı yerden devam eder.
 
 ## Çalıştırma
 
@@ -41,73 +41,120 @@ blog  UP      0         2 ms  4s ago   100.00%  2 ms     ok
 
 Program Ctrl+C ile durdurulabilir. `UP 24H` son 24 saatte başarılı olan kontrollerin yüzdesidir, `AVG 24H` başarılı kontrollerin ortalama yanıt süresidir.
 
+### Komutlar
+
+| Komut | Ne yapar |
+| --- | --- |
+| `beacon-uptime sites.toml` | Sürekli izler, tabloyu yazar ve bildirim gönderir |
+| `beacon-uptime --tui sites.toml` | Aynı izlemeyi canlı ekranda gösterir: durum, yanıt süresi çizgisi, son kesintiler, iletiler. `q` kapatır, ok tuşları kaydırır |
+| `beacon-uptime --once [--json] [--html DOSYA] sites.toml` | Her siteyi bir kez kontrol eder, bildirim göndermez |
+| `beacon-uptime check sites.toml` | Ayarı ve gereken ortam değişkenlerini ağa çıkmadan doğrular |
+| `beacon-uptime history [--json] sites.toml [SİTE]` | Kayıtlı kesintileri süre ve nedenle, ayrıca 24 saatlik, 7 ve 30 günlük yüzdeleri gösterir |
+| `beacon-uptime test-notify sites.toml [KANAL]` | Bütün kanallara veya adı verilen kanala bir deneme mesajı gönderir |
+| `beacon-uptime launchd sites.toml` | macOS hizmet tanımını (plist) ekrana yazar, hiçbir şey kurmaz |
+
+Canlı ekrandan bir görüntü (yerel sahte sunucularla, kısaltılmış):
+
+```
+┌ beacon-uptime ──────────────────────────────────────────────── 2026-12-25 00:30:22 UTC ┐
+│SITE       STATUS   TIME    RESPONSE TIMES   UP 24H   UP 7D    UP 30D   DETAIL          │
+│web/shop   UP       3 ms    ▃▅▃▅▅××××××▅▃▅█  60.00%   60.00%   60.00%   ok              │
+│db         UP       0 ms    ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  100.00%  100.00%  100.00%  ok              │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Recent outages ────────────────────────────────────────────────────────────────────────┐
+│2026-12-25 00:30:13 UTC         6s  web/shop  HTTP 500, expected 200                    │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Ayar dosyası değiştirildiğinde program kapatılmadan yeniden okutulabilir. Yeni ayar hatalıysa eskisi kullanılmaya devam eder ve nedeni yazılır. Kanal, `state_file` veya `save_state` değişikliği için yeniden başlatmak gerekir:
+
+```sh
+kill -HUP "$(pgrep -x beacon-uptime)"
+```
+
 ### Ayar dosyası
 
-| Alan | Varsayılan | Sınır |
+Bütün alanların örneği [sites.example.toml](sites.example.toml) dosyasındadır. Tanınmayan alanlar hata sayılır.
+
+**Genel**
+
+| Alan | Varsayılan | Açıklama |
 | --- | --- | --- |
-| `failure_threshold` | 3 | 1 ile 100 |
+| `failure_threshold` | 3 | Kaç ardışık hatada düştü sayılacağı, 1 ile 100 |
+| `slow_threshold` | 3 | Yavaşlık için ardışık kontrol sayısı, 1 ile 100 |
+| `reminder_secs` | 0 | Süren kesintinin tekrar hatırlatılma aralığı, en çok 30 gün, 0 kapatır |
+| `grouping_secs` | 3 | Bildirimlerin benzerleriyle birleşmek için beklediği süre, 0 ile 600 |
+| `connectivity_hosts` | yok | En çok 5 adet `"host:port"`; hiçbirine bağlanılamıyorsa hatalar siteye yazılmaz |
+| `utc_offset` | `"+00:00"` | Bakım ve özet saatlerinin UTC farkı, Türkiye için `"+03:00"` |
 | `table_interval_secs` | 60 | 1 ile 86400 |
 | `certificate_warning_days` | 14 | 0 ile 365, 0 kapatır |
 | `save_state` | `true` | `false` durumu diske yazmaz |
-| `state_file` | ayar dosyasının yanında, `sites.toml` için `sites.state.json` | göreli yol ayar dosyasının dizinine göredir |
+| `state_file` | `sites.toml` için `sites.state.json` | Göreli yol ayar dosyasının dizinine göredir |
+| `html_file` | yok | İzleme sürerken güncellenen durum sayfası |
+| `html_show_addresses` | `false` | `true` ise sayfaya site adresleri de yazılır |
 | `telegram.base_url` | `https://api.telegram.org` | `http://` yalnızca bu makine için |
-| `site.name` | zorunlu | benzersiz, en çok 60 karakter |
-| `site.url` | zorunlu | `http://` veya `https://`, kullanıcı adı ve şifre içeremez |
-| `site.interval_secs` | 60 | 1 ile 86400 |
-| `site.timeout_secs` | 10 | 1 ile 300 |
-| `site.expected_status` | 200 | 200 ile 599 |
-| `site.expected_text` | yok | 1 ile 1000 bayt, yanıtın ilk 1 MiB'ında aranır |
-| `site.ca_file` | yok | bu site için gömülü kök sertifikalar yerine kullanılacak PEM dosyası |
 
-Dosyada en çok 200 site olabilir. Tanınmayan alanlar hata sayılır.
+**`[[site]]`** (en çok 200)
+
+| Alan | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `name` | zorunlu | Benzersiz, en çok 60 karakter |
+| `type` | `"http"` | `"http"`, `"tcp"` veya `"dns"` |
+| `group` | yok | Adın önüne yazılır (`web/shop`), bakım için de kullanılır |
+| `interval_secs`, `timeout_secs` | 60, 10 | 1 ile 86400, 1 ile 300 |
+| `channels` | hepsi | Bu sitenin kanal adları, `[]` bildirim göndermez |
+| `slow_ms` | yok | Bundan uzun süren yanıt yavaş sayılır |
+| `address` | tcp için zorunlu | `"host:port"`, bağlantı kurulabiliyorsa başarılıdır |
+| `host`, `expected_ip` | dns için `host` zorunlu | Ad çözülüyorsa (ve yazıldıysa beklenen adres varsa) başarılıdır |
+| `url` | http için zorunlu | Kullanıcı adı ve şifre içeremez |
+| `method` | `"GET"` | HEAD, POST, PUT, PATCH, DELETE, OPTIONS da olabilir |
+| `headers` | yok | `{ Accept = "application/json" }` |
+| `secret_headers` | yok | `{ Authorization = "API_AUTH" }`: değer adı yazılan ortam değişkeninden okunur |
+| `body`, `body_env` | yok | POST, PUT ve PATCH gövdesi; `body_env` ortam değişkeni adıdır |
+| `follow_redirects` | `false` | En çok 5 yönlendirme izlenir, `secret_headers` veya `body_env` ile birlikte kullanılamaz |
+| `expected_status` | 200 | 200 ile 599 |
+| `expected_text` | yok | Yanıtın ilk 1 MiB'ında aranır |
+| `json_field`, `json_equals` | yok | `"checks.0.state"` gibi bir yol ve beklenen metin, sayı veya doğru/yanlış değeri |
+| `ca_file` | yok | Bu site için gömülü kök sertifikalar yerine kullanılacak PEM dosyası |
+
+**`[[channel]]`** (en çok 20)
+
+Hiç kanal yazılmazsa `TELEGRAM_BOT_TOKEN` ve `TELEGRAM_CHAT_ID` ile çalışan `telegram` adlı tek kanal vardır. Kanal yazılırsa yalnızca yazılanlar kullanılır. Gizli değerler ayar dosyasına değil, ortam değişkenine yazılır; dosyada yalnızca değişkenin adı durur.
+
+| Alan | Açıklama |
+| --- | --- |
+| `name`, `type` | Zorunlu. Türler: `"telegram"`, `"webhook"`, `"ntfy"`, `"slack"`, `"discord"` |
+| `url_env` | Telegram dışında zorunlu: adresi tutan değişkenin adı. Adres `https://` olmalıdır, bu makine için `http://` olabilir |
+| `token_env` | Telegram token'ı ya da diğerlerinde `Authorization: Bearer` değeri |
+| `chat_id_env` | Yalnızca Telegram |
+
+Genel webhook şu JSON'u alır: `{"event": "down", "sites": ["shop"], "summary": "DOWN shop", "text": "..."}`. `event` değerleri: `down`, `up`, `reminder`, `slow`, `normal_speed`, `certificate`, `summary`, `test`.
+
+**`[[maintenance]]`** ve **`[summary]`**
+
+Bakım aralığı ya `start` ve `end` (`"2026-12-25 02:00"`) ya da `daily_start` ve `daily_end` (`"02:00"`) ile yazılır; ikinci biçimde `days = ["sunday"]` eklenebilir. `sites` ve `groups` yazılmazsa bütün siteleri kapsar. Özet için `every = "day"` veya `"week"`, `at = "09:00"`, haftalıkta `weekday = "monday"` ve isteğe bağlı `channels` yazılır.
 
 ### Çıkış kodları
 
 | Kod | Anlamı |
 | --- | --- |
 | 0 | Başarılı |
-| 1 | `--once` ile en az bir site kontrolü geçemedi |
+| 1 | `--once` ile en az bir site kontrolü geçemedi veya `test-notify` ile en az bir mesaj gönderilemedi |
 | 2 | Hatalı kullanım, ayar veya çalışma hatası |
 
 ### macOS'ta arka planda çalıştırma (launchd)
 
-**Bu bölüm denenmedi:** Geliştirme Linux'ta yapıldığı için launchd ile çalıştırılmadı. Token'ı düz metin bir dosyaya yazmamak için anahtar zincirine ekleyebilirsiniz; komut değeri sorar:
+**Bu bölüm denenmedi:** Geliştirme Linux'ta yapıldığı için launchd ve anahtar zinciri ile çalıştırılmadı; üretilen dosyanın yalnızca geçerli bir plist olduğu denetlendi. Hizmet tanımı şöyle üretilebilir:
 
 ```sh
-security add-generic-password -a "$USER" -s beacon-uptime-token -w
-security add-generic-password -a "$USER" -s beacon-uptime-chat -w
+beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist
 ```
 
-`~/Library/LaunchAgents/local.beacon-uptime.plist` dosyasının içeriği şöyle olabilir. `KULLANICI` yerine kendi kullanıcı adınız gelir; programın `~/bin`, ayarın `~/beacon-uptime` altında olduğu varsayılmıştır:
+Komut, programın ve ayar dosyasının tam yolunu kullanır; ikisini de kalıcı yerlerine koyduktan sonra çalıştırmak gerekir. Gizli değerler plist'e yazılmaz, hizmet başlarken anahtar zincirinden okunur. Gereken her değişken için eklenecek kayıt stderr'e yazılır; örneğin (komut değeri sorar):
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>local.beacon-uptime</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/sh</string>
-    <string>-c</string>
-    <string>TELEGRAM_BOT_TOKEN="$(security find-generic-password -s beacon-uptime-token -w)"
-TELEGRAM_CHAT_ID="$(security find-generic-password -s beacon-uptime-chat -w)"
-export TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID
-exec "$HOME/bin/beacon-uptime" "$HOME/beacon-uptime/sites.toml"</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>ThrottleInterval</key>
-  <integer>60</integer>
-  <key>StandardOutPath</key>
-  <string>/Users/KULLANICI/beacon-uptime/tablo.log</string>
-  <key>StandardErrorPath</key>
-  <string>/Users/KULLANICI/beacon-uptime/olaylar.log</string>
-</dict>
-</plist>
+```sh
+security add-generic-password -s beacon-uptime -a TELEGRAM_BOT_TOKEN -w
+security add-generic-password -s beacon-uptime -a TELEGRAM_CHAT_ID -w
 ```
 
 Başlatmak ve durdurmak için şu komutlar kullanılabilir:
@@ -117,20 +164,27 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.beacon-uptime.plis
 launchctl bootout gui/$(id -u)/local.beacon-uptime
 ```
 
-Günlük dosyaları kendiliğinden küçülmez. `table_interval_secs` değerini büyütmek `tablo.log` dosyasının büyümesini yavaşlatır.
+Günlükler ayar dosyasının yanındaki `beacon-uptime.table.log` ve `beacon-uptime.events.log` dosyalarına yazılır ve kendiliğinden küçülmez. `table_interval_secs` değerini büyütmek ilkinin büyümesini yavaşlatır.
 
 ## Nasıl çalışır
 
-- **Yoklama:** Her sitenin kendi iş parçacığı vardır, bu yüzden yavaş bir site diğerlerini geciktirmez. `GET` isteği gönderilir ve durum koduna bakılır. `expected_text` yazılmışsa gövdenin ilk 1 MiB'ı okunup metin aranır; büyük küçük harf ayrımı yapılır. Zaman aşımı DNS sorgusundan okunan son bayta kadar bütün isteği kapsar.
-- **Karar:** Site `PENDING` durumunda başlar. Eşiğin altındaki hatalarda `FAILING`, eşikte `DOWN` olur. Tek başarılı kontrol siteyi `UP` yapar ve sayacı sıfırlar. Bildirim yalnızca `DOWN` durumuna girerken ve bu durumdan çıkarken üretilir.
-- **Bildirim:** Düşüş mesajında ilk hatanın saati, düzelme mesajında düzelme saati ve kesinti süresi yazar. Mesajlar ayrı bir iş parçacığındaki kuyruktan sırayla gönderilir. Gönderim başarısız olursa 1 saniyeden başlayıp 60 saniyeye kadar uzayan aralıklarla, kabul edilene dek yeniden denenir. Telegram `retry_after` ile süre isterse o kadar beklenir (en çok 24 saat). Yanlış token veya sohbet kimliği gibi kalıcı hatalarda neyin düzeltileceği stderr'e yazılır ve 30 dakika beklenir; düzeltip programı yeniden başlatınca bekleyen mesajlar hemen gönderilir. Kontroller bu sırada sürer.
-- **Durum dosyası:** Süren kesintiler, gönderilmemiş bildirimler, 24 saatlik istatistikler ve uyarılan sertifikalar JSON olarak saklanır. Kesinti ve bildirim değişiklikleri hemen, istatistikler en geç 60 saniyede yazılır. Yeni içerik önce geçici dosyaya yazılıp sonra tek adımda eskisinin yerine geçer. Bozuk dosya `.corrupt` ekiyle kenara alınır ve program boş durumla sürer. Dosya yazılamıyorsa uyarı verilir, kontroller sürer. `.lock` dosyası aynı durumu iki programın birden kullanmasını önler. Token ve sohbet kimliği dosyaya yazılmaz.
+- **Yoklama:** Her sitenin kendi iş parçacığı vardır, bu yüzden yavaş bir site diğerlerini geciktirmez. HTTP sitelerinde istek gönderilip durum koduna bakılır, TCP'de bağlantı kurulur, DNS'te ad sistemin çözücüsüyle çözülür. `expected_text` yazılmışsa gövdenin ilk 1 MiB'ı okunup metin aranır; büyük küçük harf ayrımı yapılır. Zaman aşımı DNS sorgusundan okunan son bayta kadar bütün isteği kapsar.
+- **Karar:** Site `PENDING` durumunda başlar. Eşiğin altındaki hatalarda `FAILING`, eşikte `DOWN` olur. Tek başarılı kontrol siteyi `UP` yapar ve sayacı sıfırlar. Bildirim yalnızca `DOWN` durumuna girerken ve bu durumdan çıkarken üretilir; `reminder_secs` yazılmışsa süren kesinti o aralıkla hatırlatılır.
+- **Bakım:** Bakım sırasında kontroller sürer ve sonuç `MAINTENANCE` olarak gösterilir, ancak hata sayacına ve yüzdelere katılmaz, bildirim üretilmez. Bakım bitince süren kesinti olağan eşikle bildirilir.
+- **Yavaşlık:** Başarılı yanıt `slow_ms` değerini art arda `slow_threshold` kez aşarsa bir kez "yavaş", aynı sayıda hızlı yanıttan sonra bir kez "normale döndü" bildirimi gider. Yavaş site düşmüş sayılmaz.
+- **Ağ kesintisi:** Bir kontrol başarısız olunca, `connectivity_hosts` yazılmışsa bu adreslere TCP bağlantısı denenir. Hiçbiri açılmazsa sonuç `OFFLINE` olarak gösterilir ve siteye yazılmaz.
+- **Birleştirme:** Her bildirim `grouping_secs` kadar bekler. Bu sürede art arda gelen aynı türden 3 veya daha çok bildirim tek mesajda toplanır; en çok 20 site adı yazılır.
+- **Kanallar:** Her kanalın kendi kuyruğu ve iş parçacığı vardır, bozuk bir kanal diğerlerini geciktirmez. Discord mesajlarında bahsetme (`@everyone`) kapatılır, Slack için özel karakterler kaçırılır.
+- **Bildirim:** Düşüş mesajında ilk hatanın saati, düzelme mesajında düzelme saati ve kesinti süresi yazar. Mesajlar kuyruktan sırayla gönderilir. Gönderim başarısız olursa 1 saniyeden başlayıp 60 saniyeye kadar uzayan aralıklarla, kabul edilene dek yeniden denenir. Kanal `Retry-After` başlığı veya `retry_after` alanıyla süre isterse o kadar beklenir (en çok 24 saat). Yanlış token veya sohbet kimliği gibi kalıcı hatalarda neyin düzeltileceği stderr'e yazılır ve 30 dakika beklenir; düzeltip programı yeniden başlatınca bekleyen mesajlar hemen gönderilir. Kontroller bu sırada sürer.
+- **Durum dosyası:** Süren kesintiler, site başına son 100 kesinti, gönderilmemiş bildirimler, 24 saatlik ve 30 günlük istatistikler, uyarılan sertifikalar ve son özetin saati JSON olarak saklanır. Eski sürümün dosyası okunmaya devam eder. Kesinti ve bildirim değişiklikleri hemen, istatistikler en geç 60 saniyede ve program Ctrl+C veya `SIGTERM` ile durdurulurken yazılır. Yeni içerik önce geçici dosyaya yazılıp sonra tek adımda eskisinin yerine geçer. Bozuk dosya `.corrupt` ekiyle kenara alınır ve program boş durumla sürer. Dosya yazılamıyorsa uyarı verilir, kontroller sürer. `.lock` dosyası aynı durumu iki programın birden kullanmasını önler. Token, sohbet kimliği ve kanal adresleri dosyaya yazılmaz.
 - **Sertifika:** HTTPS sitelerinde başarılı bir kontrolden sonra, en çok saatte bir kez, ayrı bir bağlantıyla sertifikanın bitiş tarihi okunur. Her sertifika için tek uyarı gönderilir; yenilenen sertifika yeniden izlenir.
 - **Tek kontrol:** `--once` durum dosyasını okuyup istatistikleri gösterir, dosyayı değiştirmez ve bildirim göndermez.
+- **Özet:** Günlük veya haftalık mesaj, yüzdesi en düşük siteden başlayarak en çok 20 siteyi, kesinti sayısını ve toplam süreyi yazar. İlk çalıştırmada gönderilmez; program kapalıyken kaçan özetler için açılışta tek mesaj gider.
+- **Durum sayfası:** Betik ve dış kaynak içermeyen tek bir HTML dosyasıdır, her tabloyla birlikte tek adımda yenilenir. Program sunucu açmaz; dosyayı tarayıcıda açabilir veya istediğiniz yere kopyalayabilirsiniz. Adresler varsayılan olarak yazılmaz.
 - **Tablo:** Bir sitenin durumu değiştiğinde ve her `table_interval_secs` süresinde yazılır. Yakın zamanlı değişiklikler (0,2 saniye) tek tabloda toplanır. Açılışta ilk sonuçlar birlikte gösterilir; yavaş bir site ilk tabloyu en çok 2 saniye bekletir ve gelene kadar `PENDING` görünür. Tablolar ve iletiler UTC saatiyle yazılır. Tablo stdout'a, diğer iletiler stderr'e gider. İkisi de ayrı iş parçacıklarında yazıldığı için dolu bir boru veya Ctrl+S ile duraklatılmış terminal kontrolleri ve bildirimleri bekletmez; bu sırada biriken fazla çıktı atılır. stdout kapanırsa program 2 koduyla çıkar.
-- **Gizlilik:** HTTP hatalarının metinleri sabittir; kütüphanenin URL içerebilen iletileri kullanılmaz. Ayar dosyasındaki bir hatada satır ve biliniyorsa alan adı yazılır, dosyadaki değer veya tanınmayan anahtar yazılmaz. Token ve sohbet kimliği hiçbir çıktıya yazılmaz.
+- **Gizlilik:** HTTP hatalarının metinleri sabittir; kütüphanenin URL içerebilen iletileri kullanılmaz. Ayar dosyasındaki bir hatada satır ve biliniyorsa alan adı yazılır, dosyadaki değer veya tanınmayan anahtar yazılmaz. Ortam değişkenlerinden okunan değerler hiçbir çıktıya yazılmaz. JSON alanı beklenenden farklıysa gelen değer gösterilmez.
 
-Kod `src/` altında konuya göre ayrılmıştır: `probe` yoklar, `health` karar verir, `notifier` ve `telegram` haber verir, `state` diske yazar, `certificate` sertifikayı okur, `watch` ve `once` bunları birleştirir.
+Kod `src/` altında konuya göre ayrılmıştır: `probe` yoklar, `health` ve `slowness` karar verir, `monitored_site` bir site hakkında bilinenleri birleştirir, `dispatcher`, `notifier` ve `channel` haber verir, `state` diske yazar, `watch` ve `once` bunları bir araya getirir, `table`, `tui` ve `status_page` gösterir.
 
 ## Testler
 
@@ -138,19 +192,26 @@ Kod `src/` altında konuya göre ayrılmıştır: `probe` yoklar, `health` karar
 cargo test --locked
 ```
 
-Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları kullanır, gerçek Telegram'a bağlanmaz.
+Testler yalnızca `127.0.0.1` üzerindeki sahte sunucuları ve boş portları kullanır, gerçek bir bildirim servisine bağlanmaz.
 
 ## Sınırlar
 
-- Yeniden başlatmada yalnızca bildirilmiş kesintiler korunur; eşiğe ulaşmamış hata sayacı sıfırlanır. Ani durmada son 60 saniyenin istatistikleri kaybolabilir. Adı veya URL'si değiştirilen site yeni site sayılır.
+- Yeniden başlatmada yalnızca bildirilmiş kesintiler korunur; eşiğe ulaşmamış hata sayacı sıfırlanır. Aynısı ayar SIGHUP ile yeniden okununca da geçerlidir. Ani durmada son 60 saniyenin istatistikleri kaybolabilir. Adı veya URL'si değiştirilen site yeni site sayılır.
 - Kesinti süresi programın kapalı kaldığı zamanı da içerir. Site o arada düzeldiyse düzelme saati, programın bunu gördüğü ilk kontroldür.
-- 24 saatlik istatistik 15 dakikalık dilimlerle tutulur, bu yüzden pencere 23 saat 45 dakika ile 24 saat arasında oynar. Yüzde, süreye değil kontrol sayısına göredir.
-- **TASK.md'deki "exactly once" isteği her durumda garanti edilemez.** Program her düşüş ve düzelme için tek bildirim üretir. Ancak program tam teslim ile kayıt arasında kesilirse ya da Telegram mesajı kabul ettiği hâlde yanıtı 60 saniyede gelmezse veya yolda kaybolursa, mesajın ulaşıp ulaşmadığı bilinemez; yeniden deneme aynı mesajı ikinci kez gönderebilir. Telegram API'si bunu önleyecek bir anahtar sunmaz. Program burada kaybolan bildirim yerine olası tekrarı tercih eder.
+- 24 saatlik istatistik 15 dakikalık dilimlerle tutulur, bu yüzden pencere 23 saat 45 dakika ile 24 saat arasında oynar. 7 ve 30 günlük yüzdeler bugünü de içeren UTC günleriyle hesaplanır ve bu özelliğin geldiği sürümden itibaren birikir. Yüzde, süreye değil kontrol sayısına göredir.
+- **TASK.md'deki "exactly once" isteği her durumda garanti edilemez.** Program her düşüş ve düzelme için tek bildirim üretir. Ancak program tam teslim ile kayıt arasında kesilirse ya da kanal mesajı kabul ettiği hâlde yanıtı 60 saniyede gelmezse veya yolda kaybolursa, mesajın ulaşıp ulaşmadığı bilinemez; yeniden deneme aynı mesajı ikinci kez gönderebilir. Telegram API'si bunu önleyecek bir anahtar sunmaz. Birleştirilmiş mesaj da tek bildirim sayılır. Program burada kaybolan bildirim yerine olası tekrarı tercih eder.
+- `utc_offset` sabittir, yaz saati geçişleri izlenmez. Mesajlar ve tablolar UTC saatini gösterir.
+- `connectivity_hosts` yazılmazsa ağ kesintisi ile site kesintisi ayırt edilmez. Yazılırsa ağ yokken bu bilgisayardaki yerel sitelerin hataları da sayılmaz.
+- Bakım başlamadan önce kuyruğa girmiş bir mesaj bakım sırasında gönderilebilir.
+- DNS kontrolü işletim sisteminin çözücüsünü kullanır; belirli bir ad sunucusu seçilemez, MX veya TXT gibi kayıt türlerine bakılmaz ve sonuç önbellekten gelebilir.
+- Yönlendirme izlenirken `headers` içindeki değerler yeni adrese de gönderilebilir; gizli değerler için `secret_headers` veya `body_env` kullanmak gerekir.
+- Canlı ekrandaki yanıt süresi çizgisi program açıldığından beri olan kontrolleri gösterir, diske yazılmaz. Ctrl+C ve `q` ile kapanınca çıkış kodu 0'dır.
+- Kanallar çalışırken değiştirilemez, çünkü süren bir gönderim iki kez yapılabilirdi.
 - Kuyrukta 1000 mesaj birikirse yenileri atılır ve bu stderr'e yazılır.
-- `expected_text` yoksa gövde okunmaz ve yarıda kesilen gövde fark edilmez. Metin UTF-8 olarak aranır, başka karakter kodlaması çevrilmez. Yönlendirmeler izlenmez, `expected_status = 301` gibi beklenen kod olarak yazılabilir.
+- `expected_text` yoksa gövde okunmaz ve yarıda kesilen gövde fark edilmez. Metin UTF-8 olarak aranır, başka karakter kodlaması çevrilmez. JSON alanı da yalnızca ilk 1 MiB içinde aranır, daha uzun yanıt geçersiz JSON sayılır.
 - HTTPS için programa gömülü Mozilla kök sertifikaları kullanılır. Yalnızca işletim sistemine eklenmiş özel sertifikalar kabul edilmez; böyle siteler için `ca_file` yazılabilir.
 - Sertifika tarihi vekil sunucu kullanılmadan, doğrudan bağlantıyla okunur. Doğrudan erişim yoksa bu uyarı çalışmaz ve nedeni saatte bir stderr'e yazılır.
 - `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` ve `NO_PROXY` ortam değişkenleri uygulanır; vekil sunucu varsa sonuç onun üzerinden görülen durumdur.
-- Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa Telegram'a gider.
+- Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa kanala gider.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
-- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; macOS'ta (Apple Silicon) ve launchd ile denenmedi. Kodda macOS'a özgü bölüm yoktur. Gerçek Telegram'a mesaj gönderilmedi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; geliştirme ortamının ağı kısıtlı olduğundan internetteki gerçek bir HTTPS sitesi denenmedi.
+- **Denenmedi:** Program Linux'ta derlenip çalıştırıldı; canlı ekran Linux'ta sanal bir terminalde denendi. macOS'ta (Apple Silicon), launchd ve anahtar zinciri ile denenmedi. Kodda macOS'a özgü tek bölüm `launchd` komutunun ürettiği metindir. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; geliştirme ortamının ağı kısıtlı olduğundan internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
