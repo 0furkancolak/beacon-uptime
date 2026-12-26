@@ -6,10 +6,10 @@
 
 Homebrew, Scoop ve kurulum dosyalarıyla kurulum [README](../README.tr.md#kurulum) sayfasında anlatılır.
 
-**Paketten:** [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasındaki paketler macOS (Apple Silicon ve Intel), Linux (x86_64) ve Windows (x86_64) içindir. Paketi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
+**Arşivden:** Linux (x86_64) için [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasında `.tar.gz` de vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
 
 ```sh
-tar -xzf beacon-uptime-*.tar.gz        # macOS'ta: unzip beacon-uptime-*.zip
+tar -xzf beacon-uptime-*.tar.gz
 cd beacon-uptime-*/
 mkdir -p ~/.local/bin && cp beacon-uptime ~/.local/bin/
 ```

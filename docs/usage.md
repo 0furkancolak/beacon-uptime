@@ -6,10 +6,10 @@
 
 Installation with Homebrew, Scoop or an installer is described in the [README](../README.md#install).
 
-**From an archive:** the packages on the [Releases](https://github.com/0furkancolak/beacon-uptime/releases) page are for macOS (Apple Silicon and Intel), Linux (x86_64) and Windows (x86_64). Unpack the archive and put the program into a folder in your `PATH`:
+**From an archive:** for Linux (x86_64) the [Releases](https://github.com/0furkancolak/beacon-uptime/releases) page also has a `.tar.gz`. Unpack it and put the program into a folder in your `PATH`:
 
 ```sh
-tar -xzf beacon-uptime-*.tar.gz        # on macOS: unzip beacon-uptime-*.zip
+tar -xzf beacon-uptime-*.tar.gz
 cd beacon-uptime-*/
 mkdir -p ~/.local/bin && cp beacon-uptime ~/.local/bin/
 ```
