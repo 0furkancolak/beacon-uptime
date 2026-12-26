@@ -36,7 +36,6 @@ mod state;
 mod status_page;
 mod summary;
 mod table;
-mod terminal;
 mod test_notify;
 mod tls;
 mod tui;
@@ -65,7 +64,7 @@ fn run() -> Result<ExitCode, String> {
         output::print_diagnostic(&format!("cannot raise the limit of open files: {}", error.kind()));
     }
     match cli::parse(std::env::args_os().skip(1))? {
-        Command::Help => output::print(cli::USAGE)?,
+        Command::Help => output::print(&cli::usage())?,
         Command::Version => output::print(concat!("beacon-uptime ", env!("CARGO_PKG_VERSION"), "\n"))?,
         Command::Watch(path, view) => watch::run(path, view)?,
         Command::CheckConfig(path) => check_config::run(&path)?,

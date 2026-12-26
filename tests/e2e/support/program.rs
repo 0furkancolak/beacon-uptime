@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{WAIT_LIMIT, wait_until};
+use super::{WAIT_LIMIT, platform, wait_until};
 
 static NEXT_CONFIG_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -27,6 +27,7 @@ pub fn write_config(text: &str) -> PathBuf {
 pub fn command() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_beacon-uptime"));
     command.env_clear();
+    platform::prepare(&mut command);
     command
 }
 
@@ -85,12 +86,17 @@ impl Program {
 
     /// Does what Ctrl+C does in a terminal.
     pub fn interrupt(&self) {
-        self.send_signal("-INT");
+        platform::interrupt(self.child.id());
     }
 
-    pub fn send_signal(&self, option: &str) {
-        let status = Command::new("kill").args([option, &self.child.id().to_string()]).status().unwrap();
-        assert!(status.success());
+    /// Does what a service manager does to end the program.
+    pub fn terminate(&self) {
+        platform::terminate(self.child.id());
+    }
+
+    /// Lets the program read its configuration, which was changed before.
+    pub fn ask_for_reload(&self) {
+        platform::ask_for_reload(self.child.id());
     }
 
     pub fn wait_for_exit(&mut self) -> ExitStatus {

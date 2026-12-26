@@ -1,13 +1,12 @@
 //! Continuous mode against a local site and a local stand-in for Telegram.
 
-use std::os::unix::process::ExitStatusExt;
 use std::time::{Duration, Instant};
 
+use crate::support::platform::was_interrupted;
 use crate::support::{MockServer, Program, Reply, unused_url, wait_until};
 
 pub const TOKEN: &str = "123456:fake-Token_for-tests";
 pub const CHAT_ID: &str = "-100987654321";
-const SIGINT: i32 = 2;
 const FAILURE_THRESHOLD: usize = 2;
 
 pub fn config(site_url: &str, telegram_url: &str) -> String {
@@ -146,8 +145,7 @@ fn ctrl_c_stops_the_program_in_the_middle_of_a_check() {
 
     program.interrupt();
 
-    let status = program.wait_for_exit();
-    assert_eq!(status.signal(), Some(SIGINT));
+    assert!(was_interrupted(program.wait_for_exit()));
 }
 
 fn extra_sites(count: usize, url: &str) -> String {

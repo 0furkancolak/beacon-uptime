@@ -22,8 +22,10 @@ fn tcp_ports_are_checked() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let open = listener.local_addr().unwrap().to_string();
     let closed = unused_url().replace("http://", "");
-    let config = site("open", &format!("type = 'tcp'\naddress = '{open}'"))
-        + &site("closed", &format!("type = 'tcp'\naddress = '{closed}'"));
+    // Windows tries a closed port again for about two seconds before it reports the refusal.
+    let refused = site("closed", &format!("type = 'tcp'\naddress = '{closed}'"))
+        .replace("timeout_secs = 2", "timeout_secs = 10");
+    let config = site("open", &format!("type = 'tcp'\naddress = '{open}'")) + &refused;
 
     let table = stdout(&check_once(&config));
 

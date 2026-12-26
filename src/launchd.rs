@@ -1,6 +1,6 @@
 //! `launchd`: prints a macOS service definition. Installing it is left to the user.
 //!
-//! Only text is produced here, so this works on every platform; launchd itself is part of macOS.
+//! Only text is produced here, so this works on Linux as well; launchd itself is part of macOS.
 
 use std::path::Path;
 
@@ -23,6 +23,10 @@ struct Service<'a> {
 }
 
 pub fn run(config_path: &Path) -> Result<(), String> {
+    // The definition names a shell and file paths that do not exist there.
+    if cfg!(windows) {
+        return Err("launchd is part of macOS, so there is no service definition on Windows".into());
+    }
     let config = Config::load(config_path)?;
     let program =
         std::env::current_exe().map_err(|error| format!("cannot locate the program: {}", error.kind()))?;

@@ -44,9 +44,9 @@ fn expected_statuses_pass_and_redirects_are_not_followed() {
 fn each_kind_of_failure_is_explained() {
     let broken = MockServer::start(Reply::Status(503));
     let cut_off = MockServer::start(Reply::CutOff);
-    let config = site("broken", &broken.url(), 200)
-        + &site("cut-off", &cut_off.url(), 200)
-        + &site("refused", &unused_url(), 200);
+    // Windows tries a closed port again for about two seconds before it reports the refusal.
+    let refused = site("refused", &unused_url(), 200).replace("timeout_secs = 1", "timeout_secs = 10");
+    let config = site("broken", &broken.url(), 200) + &site("cut-off", &cut_off.url(), 200) + &refused;
 
     let output = check_once(&config);
 

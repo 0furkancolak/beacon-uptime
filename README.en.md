@@ -8,7 +8,20 @@ beacon-uptime polls web sites, TCP ports and DNS names from your terminal. After
 
 ## Install
 
-**From a package:** the [Releases](https://github.com/0furkancolak/beacon-uptime/releases) page has packages for macOS (Apple Silicon) and Linux (x86_64). If nothing has been released yet, build from source. Unpack the archive and copy `beacon-uptime` to a folder in your `PATH`. If the package is not notarized, macOS blocks the first start; you can allow it under System Settings → Privacy & Security.
+**macOS and Linux**, with [Homebrew](https://brew.sh). The Mac package runs on Apple Silicon and Intel:
+
+```sh
+brew install 0furkancolak/tap/beacon-uptime
+```
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install beacon-uptime
+```
+
+**From a package:** the [Releases](https://github.com/0furkancolak/beacon-uptime/releases) page has packages for macOS (Apple Silicon and Intel), Linux (x86_64) and Windows (x86_64). Unpack the archive and copy `beacon-uptime` to a folder in your `PATH`. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 **From source:** you need Rust 1.89 or newer and a C compiler. In a checkout of this repository:
 
@@ -41,7 +54,7 @@ beacon-uptime test-notify sites.toml     # send a test message
 beacon-uptime sites.toml                 # watch and notify
 beacon-uptime --tui sites.toml           # the same with a live screen
 beacon-uptime history sites.toml         # past outages and uptime
-beacon-uptime launchd sites.toml         # print a macOS service definition
+beacon-uptime launchd sites.toml         # print a macOS service definition (not on Windows)
 ```
 
 Example output:
@@ -62,7 +75,8 @@ Other channels, maintenance periods, slowness alerts, reminders, summaries and t
 - Times are shown in UTC. `utc_offset` is fixed and does not follow daylight saving time.
 - Certificates are verified with built-in root certificates, not those of the system. Use `ca_file` for a private authority.
 - Closing the terminal window stops the program. Use `nohup`, or send both outputs to files, to keep it running.
-- It was tested on Linux and on macOS 27.3 (Apple M4) with local test servers. The macOS package, launchd, the real keychain, real name servers, the behaviour after sleep and the real notification services have not been tested yet.
+- On Windows the tests run on a Windows Server 2022 machine of GitHub, but nobody has used it by hand. There is no `SIGHUP` there: the program looks at its configuration file every second and reads it again when it changed. There is no `launchd` command and no other background service. The tests stop the program with Ctrl+Break; Ctrl+C, closing the window and the live screen were not tried. Windows tries a closed port again for about two seconds, so with a shorter `timeout_secs` the result is "timed out" instead of "connection refused".
+- It was tested on Linux and on macOS 27.3 (Apple M4) with local test servers. The Intel half of the Mac package was tried with Rosetta, not on a real Intel Mac. launchd, the real keychain, real name servers, the behaviour after sleep and the real notification services have not been tested yet.
 
 ## License
 

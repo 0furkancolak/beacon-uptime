@@ -1,6 +1,6 @@
 [package]
 name = "beacon-uptime"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
@@ -16,13 +16,18 @@ ratatui = { version = "0.30.2", default-features = false, features = ["crossterm
 rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-signal-hook = "0.3.18"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 webpki-roots = "1.0.12"
 
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3.18"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 # A panicking checker thread must stop the whole program instead of silently leaving its site unwatched.
 [profile.dev]
@@ -33,3 +38,6 @@ panic = "abort"
 
 [dev-dependencies]
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }

@@ -1,6 +1,9 @@
 //! Local servers and a process wrapper for the end-to-end tests.
 
 mod https;
+#[cfg_attr(unix, path = "unix.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+pub mod platform;
 mod program;
 mod server;
 

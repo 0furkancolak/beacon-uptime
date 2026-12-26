@@ -8,7 +8,20 @@ Siteleri, portları ve alan adlarını düzenli aralıklarla yoklar, durumların
 
 ## Kurulum
 
-**Paketten:** [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasındaki paketler macOS (Apple Silicon) ve Linux (x86_64) içindir. Henüz yayımlanmış bir sürüm yoksa kaynaktan derleyebilirsiniz. Paketi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
+
+```sh
+brew install 0furkancolak/tap/beacon-uptime
+```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install beacon-uptime
+```
+
+**Paketten:** [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasındaki paketler macOS (Apple Silicon ve Intel), Linux (x86_64) ve Windows (x86_64) içindir. Paketi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
 
 ```sh
 tar -xzf beacon-uptime-*.tar.gz        # macOS'ta: unzip beacon-uptime-*.zip
@@ -16,7 +29,7 @@ cd beacon-uptime-*/
 mkdir -p ~/.local/bin && cp beacon-uptime ~/.local/bin/
 ```
 
-İndirilen dosya, aynı sayfadaki `SHA256SUMS` ile karşılaştırılabilir. Paket Apple tarafından onaylanmamışsa macOS programı ilk açılışta engeller; System Settings → Privacy & Security altında "Open Anyway" ile izin verebilirsiniz.
+İndirilen dosya, aynı sayfadaki `SHA256SUMS` ile karşılaştırılabilir. Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 **Kaynaktan:** Rust 1.89 veya üstü ve bir C derleyicisi gerekir. macOS'ta C derleyicisi Xcode Command Line Tools ile gelir. Repo klasöründe:
 
@@ -49,6 +62,8 @@ export TELEGRAM_CHAT_ID="..."
 beacon-uptime sites.toml
 ```
 
+Windows PowerShell'de değişkenler `$env:TELEGRAM_BOT_TOKEN = "..."` biçiminde yazılır.
+
 Yerel sahte sunucularla yapılan bir denemeden kısaltılmış çıktı:
 
 ```
@@ -74,7 +89,7 @@ Program Ctrl+C ile durdurulabilir. Çıktısını yazdığı terminal penceresi 
 | `beacon-uptime check sites.toml` | Ayarı ve gereken ortam değişkenlerini ağa çıkmadan doğrular |
 | `beacon-uptime history [--json] sites.toml [SİTE]` | Kayıtlı kesintileri süre ve nedenle, ayrıca 24 saatlik, 7 ve 30 günlük yüzdeleri gösterir |
 | `beacon-uptime test-notify sites.toml [KANAL]` | Bütün kanallara veya adı verilen kanala bir deneme mesajı gönderir |
-| `beacon-uptime launchd sites.toml` | macOS hizmet tanımını (plist) ekrana yazar, hiçbir şey kurmaz |
+| `beacon-uptime launchd sites.toml` | macOS hizmet tanımını (plist) ekrana yazar, hiçbir şey kurmaz. Windows'ta kullanılamaz |
 
 Canlı ekrandan bir görüntü (yerel sahte sunucularla, kısaltılmış):
 
@@ -94,6 +109,8 @@ Ayar dosyası değiştirildiğinde program kapatılmadan yeniden okutulabilir. Y
 ```sh
 kill -HUP "$(pgrep -x beacon-uptime)"
 ```
+
+Windows'ta bu sinyal yoktur. Orada program ayar dosyasına saniyede bir bakar ve dosya değişince onu kendiliğinden yeniden okur.
 
 ### Ayar dosyası
 
@@ -199,7 +216,7 @@ Günlükler ayar dosyasının yanındaki `beacon-uptime.table.log` ve `beacon-up
 - **Birleştirme:** Her bildirim `grouping_secs` kadar bekler. Bu sürede art arda gelen aynı türden 3 veya daha çok bildirim tek mesajda toplanır; en çok 20 site adı yazılır.
 - **Kanallar:** Her kanalın kendi kuyruğu ve iş parçacığı vardır, bozuk bir kanal diğerlerini geciktirmez. Discord mesajlarında bahsetme (`@everyone`) kapatılır, Slack için özel karakterler kaçırılır.
 - **Bildirim:** Düşüş mesajında ilk hatanın saati, düzelme mesajında düzelme saati ve kesinti süresi yazar. Mesajlar kuyruktan sırayla gönderilir. Gönderim başarısız olursa 1 saniyeden başlayıp 60 saniyeye kadar uzayan aralıklarla, kabul edilene dek yeniden denenir. Kanal `Retry-After` başlığı veya `retry_after` alanıyla süre isterse o kadar beklenir (en çok 24 saat). Yanlış token veya sohbet kimliği gibi kalıcı hatalarda neyin düzeltileceği stderr'e yazılır ve 30 dakika beklenir; düzeltip programı yeniden başlatınca bekleyen mesajlar hemen gönderilir. Kontroller bu sırada sürer.
-- **Durum dosyası:** Süren kesintiler, site başına son 100 kesinti, gönderilmemiş bildirimler, 24 saatlik ve 30 günlük istatistikler, uyarılan sertifikalar ve son özetin saati JSON olarak saklanır. Eski sürümün dosyası okunmaya devam eder. Kesinti ve bildirim değişiklikleri hemen, istatistikler en geç 60 saniyede ve program Ctrl+C veya `SIGTERM` ile durdurulurken yazılır. Yeni içerik önce geçici dosyaya yazılıp sonra tek adımda eskisinin yerine geçer. Bozuk dosya `.corrupt` ekiyle kenara alınır ve program boş durumla sürer. Dosya yazılamıyorsa uyarı verilir, kontroller sürer. `.lock` dosyası aynı durumu iki programın birden kullanmasını önler. Token, sohbet kimliği ve kanal adresleri dosyaya yazılmaz.
+- **Durum dosyası:** Süren kesintiler, site başına son 100 kesinti, gönderilmemiş bildirimler, 24 saatlik ve 30 günlük istatistikler, uyarılan sertifikalar ve son özetin saati JSON olarak saklanır. Eski sürümün dosyası okunmaya devam eder. Kesinti ve bildirim değişiklikleri hemen, istatistikler en geç 60 saniyede ve program Ctrl+C veya `SIGTERM` ile (Windows'ta Ctrl+C, Ctrl+Break, pencerenin veya oturumun kapanmasıyla) durdurulurken yazılır. Yeni içerik önce geçici dosyaya yazılıp sonra tek adımda eskisinin yerine geçer. Bozuk dosya `.corrupt` ekiyle kenara alınır ve program boş durumla sürer. Dosya yazılamıyorsa uyarı verilir, kontroller sürer. `.lock` dosyası aynı durumu iki programın birden kullanmasını önler. Token, sohbet kimliği ve kanal adresleri dosyaya yazılmaz.
 - **Sertifika:** HTTPS sitelerinde başarılı bir kontrolden sonra, en çok saatte bir kez, ayrı bir bağlantıyla sertifikanın bitiş tarihi okunur. Her sertifika için tek uyarı gönderilir; yenilenen sertifika yeniden izlenir.
 - **Tek kontrol:** `--once` durum dosyasını okuyup istatistikleri gösterir, dosyayı değiştirmez ve bildirim göndermez.
 - **Özet:** Günlük veya haftalık mesaj, yüzdesi en düşük siteden başlayarak en çok 20 siteyi, kesinti sayısını ve toplam süreyi yazar. İlk çalıştırmada gönderilmez; program kapalıyken kaçan özetler için açılışta tek mesaj gider.
@@ -219,7 +236,7 @@ cargo test --locked
 
 ## Sınırlar
 
-- Yeniden başlatmada yalnızca bildirilmiş kesintiler korunur; eşiğe ulaşmamış hata sayacı sıfırlanır. Aynısı ayar SIGHUP ile yeniden okununca da geçerlidir. Ani durmada son 60 saniyenin istatistikleri kaybolabilir. Adı veya URL'si değiştirilen site yeni site sayılır.
+- Yeniden başlatmada yalnızca bildirilmiş kesintiler korunur; eşiğe ulaşmamış hata sayacı sıfırlanır. Aynısı ayar yeniden okununca da geçerlidir. Ani durmada son 60 saniyenin istatistikleri kaybolabilir. Adı veya URL'si değiştirilen site yeni site sayılır.
 - Kesinti süresi programın kapalı kaldığı zamanı da içerir. Site o arada düzeldiyse düzelme saati, programın bunu gördüğü ilk kontroldür.
 - 24 saatlik istatistik 15 dakikalık dilimlerle tutulur, bu yüzden pencere 23 saat 45 dakika ile 24 saat arasında oynar. 7 ve 30 günlük yüzdeler bugünü de içeren UTC günleriyle hesaplanır ve bu özelliğin geldiği sürümden itibaren birikir. Yüzde, süreye değil kontrol sayısına göredir.
 - **TASK.md'deki "exactly once" isteği her durumda garanti edilemez.** Program her düşüş ve düzelme için tek bildirim üretir. Ancak program tam teslim ile kayıt arasında kesilirse ya da kanal mesajı kabul ettiği hâlde yanıtı 60 saniyede gelmezse veya yolda kaybolursa, mesajın ulaşıp ulaşmadığı bilinemez; yeniden deneme aynı mesajı ikinci kez gönderebilir. Telegram API'si bunu önleyecek bir anahtar sunmaz. Birleştirilmiş mesaj da tek bildirim sayılır. Program burada kaybolan bildirim yerine olası tekrarı tercih eder.
@@ -239,7 +256,8 @@ cargo test --locked
 - Açık dosya sınırı macOS'ta açılışta 10.240'a yükseltilir (sistemin varsayılanı 256'dır). Diğer sistemlerde olduğu gibi bırakılır.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
 - **Denendi:** Program Linux'ta ve macOS 27.3'te (Apple M4) derlenip yerel sahte sunucularla çalıştırıldı. macOS'ta HTTP, HTTPS, TCP ve DNS kontrolleri, bildirim ve yeniden deneme, yeniden başlatma, sinyaller, 256 açık dosya sınırıyla 200 site ve sanal bir terminalde tablo ile canlı ekran denendi.
-- **Denenmedi:** macOS paketi, launchd hizmeti, gerçek anahtar zinciri ve bilgisayar uykudan uyandıktan sonraki davranış denenmedi. DNS kontrolü macOS'ta yalnızca bilgisayarın kendisinin yanıtladığı adlarla denendi. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
+- **Windows:** Testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Testler programı Ctrl+Break ile durdurur; Ctrl+C, pencerenin kapanması ve canlı ekran orada denenmedi. Arka plan hizmeti tanımı (`launchd` komutu) yoktur, program açık kaldığı sürece çalışır. Windows kapalı bir portu yaklaşık iki saniye yeniden denediği için, `timeout_secs` bundan kısaysa sonuç "connection refused" yerine "timed out" olur.
+- **Denenmedi:** Mac paketinin Intel tarafı Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi. launchd hizmeti, gerçek anahtar zinciri ve bilgisayar uykudan uyandıktan sonraki davranış denenmedi. DNS kontrolü macOS'ta yalnızca bilgisayarın kendisinin yanıtladığı adlarla denendi. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi; hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi; internetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
 
 ## Lisans
 

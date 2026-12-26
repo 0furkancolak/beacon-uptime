@@ -81,7 +81,7 @@ pub fn run(config_path: PathBuf, view: View) -> Result<(), String> {
         config_path,
         event_sender: sender.clone(),
     };
-    signals::listen(sender)?;
+    signals::listen(sender, &watcher.config_path)?;
     watcher.run(&events)
 }
 

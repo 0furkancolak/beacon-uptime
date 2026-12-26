@@ -1,11 +1,8 @@
 //! Checking the configuration, reloading it, stopping, and the service definition.
 
-use std::os::unix::process::ExitStatusExt;
-
+use crate::support::platform::was_terminated;
 use crate::support::{MockServer, Program, Reply, command, unused_url, write_config};
 use crate::watch::{CHAT_ID, TOKEN, config, wait_for_more_checks, wait_for_requests};
-
-const SIGTERM: i32 = 15;
 
 #[test]
 fn check_validates_without_using_the_network() {
@@ -36,7 +33,7 @@ fn a_reload_changes_the_sites_and_keeps_outages() {
 
     let blog_site = format!("\n[[site]]\nname = 'blog'\nurl = '{}'\ninterval_secs = 1\n", blog.url());
     std::fs::write(&config_path, old_config + &blog_site).unwrap();
-    program.send_signal("-HUP");
+    program.ask_for_reload();
 
     program.wait_for_output("configuration reloaded, watching 2 site(s)");
     wait_for_requests(&blog, 2);
@@ -54,7 +51,7 @@ fn removed_sites_are_no_longer_checked_after_a_reload() {
     wait_for_requests(&shop, 2);
 
     std::fs::write(&config_path, config(&blog.url(), &telegram_url).replace("shop", "blog")).unwrap();
-    program.send_signal("-HUP");
+    program.ask_for_reload();
     wait_for_requests(&blog, 1);
     let checks_of_shop = shop.request_count();
     wait_for_more_checks(&blog, 3);
@@ -70,7 +67,7 @@ fn changed_channels_need_a_restart() {
     wait_for_requests(&shop, 1);
 
     std::fs::write(&config_path, config(&shop.url(), "http://127.0.0.1:2")).unwrap();
-    program.send_signal("-HUP");
+    program.ask_for_reload();
 
     program.wait_for_output("changed channels or another state file need a restart");
     wait_for_more_checks(&shop, 2);
@@ -84,7 +81,7 @@ fn an_unusable_new_configuration_is_refused() {
     wait_for_requests(&shop, 1);
 
     std::fs::write(&config_path, "failure_threshold = ").unwrap();
-    program.send_signal("-HUP");
+    program.ask_for_reload();
 
     program.wait_for_output("the old configuration stays in use: invalid configuration");
     wait_for_more_checks(&shop, 2);
@@ -97,9 +94,9 @@ fn statistics_are_saved_when_the_program_is_stopped() {
     let mut program = Program::start_from_file(&config_path, TOKEN, CHAT_ID);
     program.wait_for_output("UP");
 
-    program.send_signal("-TERM");
+    program.terminate();
 
-    assert_eq!(program.wait_for_exit().signal(), Some(SIGTERM));
+    assert!(was_terminated(program.wait_for_exit()));
     let saved = std::fs::read_to_string(config_path.with_extension("state.json")).unwrap();
     assert!(saved.contains("\"passed\":"), "{saved}");
 }
@@ -112,6 +109,16 @@ fn the_live_screen_needs_a_terminal() {
     assert_eq!(String::from_utf8_lossy(&output.stderr), "error: --tui needs a terminal\n");
 }
 
+#[cfg(windows)]
+#[test]
+fn the_service_definition_is_refused_on_windows() {
+    let config_path = write_config(&config(&unused_url(), &unused_url()));
+    let output = command().arg("launchd").arg(&config_path).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("launchd is part of macOS"));
+}
+
+#[cfg(unix)]
 #[test]
 fn the_service_definition_names_every_secret_but_no_value() {
     let extra = "\nsecret_headers = { Authorization = 'SHOP_AUTH' }\n";

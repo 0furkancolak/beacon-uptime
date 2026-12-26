@@ -9,7 +9,11 @@ use crate::watch::View;
 #[cfg(test)]
 mod tests;
 
-pub const USAGE: &str = "\
+pub fn usage() -> String {
+    format!("{USAGE}{RELOAD}{EXIT_CODES}")
+}
+
+const USAGE: &str = "\
 Polls the sites in a TOML file and reports outages.
 
 Usage: beacon-uptime [--tui | --once [--json] [--html <FILE>]] <CONFIG.toml>
@@ -41,10 +45,20 @@ Environment:
 
 Outages and unsent notifications are kept in a state file next to the configuration
 (sites.toml: sites.state.json). Set save_state = false in the configuration to turn this off.
+";
 
+#[cfg(unix)]
+const RELOAD: &str = "
 Signals:
   SIGHUP reads the configuration again. Changed channels need a restart.
+";
+#[cfg(windows)]
+const RELOAD: &str = "
+Reload:
+  The configuration is read again when its file changes. Changed channels need a restart.
+";
 
+const EXIT_CODES: &str = "
 Exit codes: 0 success, 1 a check (--once) or a test message failed, 2 usage, configuration
 or runtime error
 ";
