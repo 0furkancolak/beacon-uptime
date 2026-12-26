@@ -21,6 +21,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install beacon-uptime
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/beacon-uptime/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 **Paketten:** [Releases](https://github.com/0furkancolak/beacon-uptime/releases) sayfasındaki paketler macOS (Apple Silicon ve Intel), Linux (x86_64) ve Windows (x86_64) içindir. Paketi açtıktan sonra programı `PATH` içindeki bir klasöre koyabilirsiniz:
 
 ```sh
@@ -261,6 +263,6 @@ cargo test --locked
 
 ## Lisans
 
-[MIT](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunları için [SECURITY.md](SECURITY.md), değişiklikler için [CHANGELOG.md](CHANGELOG.md) dosyasına bakabilirsiniz.
+[Apache-2.0](LICENSE). Kullanılan kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunları için [SECURITY.md](SECURITY.md), değişiklikler için [CHANGELOG.md](CHANGELOG.md) dosyasına bakabilirsiniz.
 
 beacon-uptime; Telegram, ntfy, Slack ve Discord ile bağlantılı değildir.

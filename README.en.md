@@ -21,6 +21,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install beacon-uptime
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/beacon-uptime/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 **From a package:** the [Releases](https://github.com/0furkancolak/beacon-uptime/releases) page has packages for macOS (Apple Silicon and Intel), Linux (x86_64) and Windows (x86_64). Unpack the archive and copy `beacon-uptime` to a folder in your `PATH`. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 **From source:** you need Rust 1.89 or newer and a C compiler. In a checkout of this repository:
@@ -80,6 +82,6 @@ Other channels, maintenance periods, slowness alerts, reminders, summaries and t
 
 ## License
 
-[MIT](LICENSE). The licences of the libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Please report security problems as described in [SECURITY.md](SECURITY.md).
+[Apache-2.0](LICENSE). The licences of the libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Please report security problems as described in [SECURITY.md](SECURITY.md).
 
 beacon-uptime is not affiliated with Telegram, ntfy, Slack or Discord.
