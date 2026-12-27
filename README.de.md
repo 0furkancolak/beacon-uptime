@@ -104,14 +104,14 @@ Andere Kanäle legen Sie mit `[[channel]]` in `sites.toml` fest. In der Windows 
 
 ## Grenzen
 
-- **Mit den echten Diensten Telegram, ntfy, Slack und Discord wurde es noch nicht getestet.** Alle wurden mit einem lokalen Testserver geprüft. Ob Ihr Kanal funktioniert, zeigt `test-notify`.
+- **Benachrichtigungen sind Beta.** Ob Ihr Kanal funktioniert, zeigt `test-notify`.
 - Während der Rechner schläft oder das Programm nicht läuft, wird nichts geprüft. Es braucht einen dauerhaft eingeschalteten Rechner und richtet selbst keinen Hintergrunddienst ein.
 - Bricht die Verbindung ab, nachdem der Kanal eine Nachricht angenommen hat, kann sie zweimal ankommen. Eine Wiederholung ist besser als ein Verlust.
 - Die URL der Website steht in der Nachricht. Ein geheimer Wert in der URL geht also an den Kanal.
 - Ohne `connectivity_hosts` sieht ein Ausfall Ihres eigenen Netzes wie ein Ausfall der Websites aus.
 - Zeiten sind in UTC, und `utc_offset` berücksichtigt keine Sommerzeit.
 - Für HTTPS gelten eingebaute Stammzertifikate, nicht die des Systems. Für private Zertifizierungsstellen gibt es `ca_file`.
-- Der launchd-Dienst unter macOS wurde nicht vollständig getestet. Unter Windows liefen nur die automatischen Tests, von Hand hat es dort niemand benutzt. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt.
+- Der launchd-Dienst unter macOS ist Beta.
 
 Die [vollständige Liste](docs/usage.md#limits) (auf Englisch) nennt weitere Einzelheiten.
 

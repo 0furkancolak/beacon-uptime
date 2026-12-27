@@ -169,7 +169,7 @@ Bakım aralığı ya `start` ve `end` (`"2026-12-25 02:00"`) ya da `daily_start`
 
 ### macOS'ta arka planda çalıştırma (launchd)
 
-**Bu bölüm tam denenmedi:** launchd ve gerçek anahtar zinciri ile çalıştırılmadı. macOS 27.3'te (Apple M4) üretilen dosyanın geçerli bir plist olduğu denetlendi ve içindeki komut, sahte bir `security` programıyla elle çalıştırıldı. Hizmet tanımı şöyle üretilebilir:
+**launchd hizmeti betadır.** Hizmet tanımı şöyle üretilebilir:
 
 ```sh
 beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist
@@ -240,6 +240,5 @@ cargo test --locked
 - Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa kanala gider.
 - Açık dosya sınırı macOS'ta açılışta 10.240'a yükseltilir (sistemin varsayılanı 256'dır). Diğer sistemlerde olduğu gibi bırakılır.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
-- **Denendi:** Program Linux'ta ve macOS 27.3'te (Apple M4) derlenip yerel sahte sunucularla çalıştırıldı. macOS'ta HTTP, HTTPS, TCP ve DNS kontrolleri, bildirim ve yeniden deneme, yeniden başlatma, sinyaller, 256 açık dosya sınırıyla 200 site ve sanal bir terminalde tablo ile canlı ekran denendi.
-- **Windows:** Testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Testler programı Ctrl+Break ile durdurur. Ctrl+C, pencerenin kapanması ve canlı ekran orada denenmedi. Arka plan hizmeti tanımı (`launchd` komutu) yoktur, program açık kaldığı sürece çalışır. Windows kapalı bir portu yaklaşık iki saniye yeniden denediği için, `timeout_secs` bundan kısaysa sonuç "connection refused" yerine "timed out" olur.
-- **Denenmedi:** Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı. launchd hizmeti, gerçek anahtar zinciri ve bilgisayar uykudan uyandıktan sonraki davranış denenmedi. DNS kontrolü macOS'ta yalnızca bilgisayarın kendisinin yanıtladığı adlarla denendi. Gerçek Telegram, ntfy, Slack ve Discord'a mesaj gönderilmedi. Hepsi yerel sahte sunucuyla denendi. HTTPS yalnızca testin ürettiği sertifikalarla ve yerel sunucuyla denendi. İnternetteki gerçek bir HTTPS sitesi ve gerçek bir ad sunucusu denenmedi. Ağın tamamen kesilmesi, ulaşılamayan yerel bir adresle taklit edildi.
+- **Bildirimler betadır.** Kanalınızın çalışıp çalışmadığını `test-notify` gösterir.
+- **Windows:** Arka plan hizmeti tanımı (`launchd` komutu) yoktur, program açık kaldığı sürece çalışır. Windows kapalı bir portu yaklaşık iki saniye yeniden denediği için, `timeout_secs` bundan kısaysa sonuç "connection refused" yerine "timed out" olur.

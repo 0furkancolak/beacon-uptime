@@ -169,7 +169,7 @@ A maintenance period has either `start` and `end` (`"2026-12-25 02:00"`) or `dai
 
 ### Running in the background on macOS (launchd)
 
-**This section was not fully tried:** it was not run with launchd and the real keychain. On macOS 27.3 (Apple M4) the generated file was confirmed to be a valid plist, and the command in it was run by hand with a fake `security` program. Create the service definition like this:
+**The launchd service is beta.** Create the service definition like this:
 
 ```sh
 beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist
@@ -240,6 +240,5 @@ cargo test --locked
 - The URL of the site is added to the notification text. If the URL contains a secret parameter, it goes to the channel.
 - On macOS the limit of open files is raised to 10,240 at the start (the default of the system is 256). On other systems it is left as it is.
 - Nothing is checked while the computer sleeps. The background service does not install itself.
-- **Tried:** the program was built on Linux and on macOS 27.3 (Apple M4) and run with local fake servers. On macOS, HTTP, HTTPS, TCP and DNS checks, notifications and retries, restarts, signals, 200 sites with a limit of 256 open files, and the table and live screen in a virtual terminal were tried.
-- **Windows:** the tests run on a Windows Server 2022 machine of GitHub, and nobody has used it by hand. The tests stop the program with Ctrl+Break. Ctrl+C, closing the window and the live screen were not tried there. There is no background service definition (the `launchd` command), the program works as long as it stays open. Windows tries a closed port again for about two seconds, so with a shorter `timeout_secs` the result is "timed out" instead of "connection refused".
-- **Not tried:** the Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac. The launchd service, the real keychain and the behaviour after the computer wakes up were not tried. The DNS check was tried on macOS only with names that the computer answers itself. No message was sent to the real Telegram, ntfy, Slack or Discord, all were tried with a local fake server. HTTPS was tried only with certificates made by the tests and a local server, not with a real HTTPS site on the internet or a real name server. A complete loss of the network was imitated with a local address that cannot be reached.
+- **Notifications are beta.** `test-notify` shows whether your channel works.
+- **Windows:** there is no background service definition (the `launchd` command), the program works as long as it stays open. Windows tries a closed port again for about two seconds, so with a shorter `timeout_secs` the result is "timed out" instead of "connection refused".

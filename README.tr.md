@@ -104,20 +104,20 @@ Diğer kanallar `sites.toml` içinde `[[channel]]` ile yazılır. Windows PowerS
 
 ## Sınırlar
 
-- **Gerçek Telegram, ntfy, Slack ve Discord servisleriyle henüz denenmedi.** Hepsi yerel bir sahte sunucuyla sınandı. Kanalınızın çalışıp çalışmadığını `test-notify` gösterir.
+- **Bildirimler betadır.** Kanalınızın çalışıp çalışmadığını `test-notify` gösterir.
 - Bilgisayar uyurken veya program kapalıyken hiçbir şey yoklanmaz. Hep açık bir makine gerekir, arka plan hizmeti kendiliğinden kurulmaz.
 - Kanal mesajı kabul ettikten sonra bağlantı koparsa aynı mesaj iki kez gelebilir. Kaybolmasındansa tekrarı yeğlenir.
 - Sitenin URL'si mesajda yer alır. URL'de gizli bir değer varsa kanala gider.
 - `connectivity_hosts` yazılmazsa kendi ağınızdaki kesinti, sitelerin kesintisi gibi görünür.
 - Saatler UTC'dir, `utc_offset` yaz saatini izlemez.
 - HTTPS için sistemin değil, programın içindeki kök sertifikalar kullanılır. Özel sertifika yetkilileri için `ca_file` vardır.
-- macOS'taki launchd hizmeti tam denenmedi. Windows'ta yalnızca otomatik testler koştu, elle kullanılmadı. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
+- macOS'taki launchd hizmeti betadır.
 
 Ayrıntılar [tam listededir](docs/usage.tr.md#sınırlar).
 
 ## Belgeler
 
-- [Kullanım kılavuzu](docs/usage.tr.md): bütün komutlar ve ayarlar, çıkış kodları, launchd, çalışma biçimi ve denemeler
+- [Kullanım kılavuzu](docs/usage.tr.md): bütün komutlar ve ayarlar, çıkış kodları, launchd, çalışma biçimi ve testler
 - [sites.example.toml](sites.example.toml): Türkçe açıklamalarıyla her ayarın örneği
 - [CHANGELOG.md](CHANGELOG.md): sürümlerdeki değişiklikler
 

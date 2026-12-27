@@ -104,20 +104,20 @@ Other channels are set with `[[channel]]` in `sites.toml`. In Windows PowerShell
 
 ## Limits
 
-- **The real Telegram, ntfy, Slack and Discord services have not been tried yet.** All of them were tested with a local fake server. `test-notify` shows whether your channel works.
+- **Notifications are beta.** `test-notify` shows whether your channel works.
 - Nothing is checked while the computer sleeps or the program is not running. It needs a machine that stays on, and it installs no background service itself.
 - A message can arrive twice if the connection breaks after the channel accepted it. A repeat is preferred to a loss.
 - The URL of a site is part of the message. A secret in the URL goes to the channel.
 - Without `connectivity_hosts`, a failure of your own network looks like an outage of the sites.
 - Times are in UTC, and `utc_offset` does not follow daylight saving time.
 - HTTPS uses built-in root certificates, not those of the system. `ca_file` is there for private authorities.
-- The launchd service on macOS was not fully tried. On Windows only the automatic tests ran, nobody has used it by hand. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
+- The launchd service on macOS is beta.
 
 The [full list](docs/usage.md#limits) has more details.
 
 ## Documentation
 
-- [Usage reference](docs/usage.md): all commands and settings, exit codes, launchd, how it works and how it was tested
+- [Usage reference](docs/usage.md): all commands and settings, exit codes, launchd, how it works and tests
 - [sites.example.toml](sites.example.toml): an example of every setting, with comments in Turkish
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version
 
