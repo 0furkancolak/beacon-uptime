@@ -240,5 +240,5 @@ cargo test --locked
 - The URL of the site is added to the notification text. If the URL contains a secret parameter, it goes to the channel.
 - On macOS the limit of open files is raised to 10,240 at the start (the default of the system is 256). On other systems it is left as it is.
 - Nothing is checked while the computer sleeps. The background service does not install itself.
-- **Notifications are beta.** `test-notify` shows whether your channel works.
+- `test-notify` sends a test message, so you can see that your channel is set up.
 - **Windows:** there is no background service definition (the `launchd` command), the program works as long as it stays open. Windows tries a closed port again for about two seconds, so with a shorter `timeout_secs` the result is "timed out" instead of "connection refused".

@@ -104,7 +104,7 @@ Other channels are set with `[[channel]]` in `sites.toml`. In Windows PowerShell
 
 ## Limits
 
-- **Notifications are beta.** `test-notify` shows whether your channel works.
+- `test-notify` sends a test message, so you can see that your channel is set up.
 - Nothing is checked while the computer sleeps or the program is not running. It needs a machine that stays on, and it installs no background service itself.
 - A message can arrive twice if the connection breaks after the channel accepted it. A repeat is preferred to a loss.
 - The URL of a site is part of the message. A secret in the URL goes to the channel.

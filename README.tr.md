@@ -104,7 +104,7 @@ Diğer kanallar `sites.toml` içinde `[[channel]]` ile yazılır. Windows PowerS
 
 ## Sınırlar
 
-- **Bildirimler betadır.** Kanalınızın çalışıp çalışmadığını `test-notify` gösterir.
+- `test-notify` deneme mesajı gönderir, kanalınızın ayarını bununla görebilirsiniz.
 - Bilgisayar uyurken veya program kapalıyken hiçbir şey yoklanmaz. Hep açık bir makine gerekir, arka plan hizmeti kendiliğinden kurulmaz.
 - Kanal mesajı kabul ettikten sonra bağlantı koparsa aynı mesaj iki kez gelebilir. Kaybolmasındansa tekrarı yeğlenir.
 - Sitenin URL'si mesajda yer alır. URL'de gizli bir değer varsa kanala gider.

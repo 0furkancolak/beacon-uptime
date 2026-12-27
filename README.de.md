@@ -104,7 +104,7 @@ Andere Kanäle legen Sie mit `[[channel]]` in `sites.toml` fest. In der Windows 
 
 ## Grenzen
 
-- **Benachrichtigungen sind Beta.** Ob Ihr Kanal funktioniert, zeigt `test-notify`.
+- `test-notify` sendet eine Testnachricht, damit Sie sehen, ob Ihr Kanal eingerichtet ist.
 - Während der Rechner schläft oder das Programm nicht läuft, wird nichts geprüft. Es braucht einen dauerhaft eingeschalteten Rechner und richtet selbst keinen Hintergrunddienst ein.
 - Bricht die Verbindung ab, nachdem der Kanal eine Nachricht angenommen hat, kann sie zweimal ankommen. Eine Wiederholung ist besser als ein Verlust.
 - Die URL der Website steht in der Nachricht. Ein geheimer Wert in der URL geht also an den Kanal.

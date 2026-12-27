@@ -240,5 +240,5 @@ cargo test --locked
 - Bildirim metnine sitenin URL'si eklenir. URL'de gizli bir parametre varsa kanala gider.
 - Açık dosya sınırı macOS'ta açılışta 10.240'a yükseltilir (sistemin varsayılanı 256'dır). Diğer sistemlerde olduğu gibi bırakılır.
 - Bilgisayar uykudayken kontrol yapılmaz. Arka plan hizmeti kendiliğinden kurulmaz.
-- **Bildirimler betadır.** Kanalınızın çalışıp çalışmadığını `test-notify` gösterir.
+- `test-notify` deneme mesajı gönderir, kanalınızın ayarını bununla görebilirsiniz.
 - **Windows:** Arka plan hizmeti tanımı (`launchd` komutu) yoktur, program açık kaldığı sürece çalışır. Windows kapalı bir portu yaklaşık iki saniye yeniden denediği için, `timeout_secs` bundan kısaysa sonuç "connection refused" yerine "timed out" olur.
