@@ -111,7 +111,6 @@ Andere Kanäle legen Sie mit `[[channel]]` in `sites.toml` fest. In der Windows 
 - Ohne `connectivity_hosts` sieht ein Ausfall Ihres eigenen Netzes wie ein Ausfall der Websites aus.
 - Zeiten sind in UTC, und `utc_offset` berücksichtigt keine Sommerzeit.
 - Für HTTPS gelten eingebaute Stammzertifikate, nicht die des Systems. Für private Zertifizierungsstellen gibt es `ca_file`.
-- Der launchd-Dienst unter macOS ist Beta.
 
 Die [vollständige Liste](docs/usage.md#limits) (auf Englisch) nennt weitere Einzelheiten.
 

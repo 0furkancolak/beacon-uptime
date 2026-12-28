@@ -169,7 +169,7 @@ A maintenance period has either `start` and `end` (`"2026-12-25 02:00"`) or `dai
 
 ### Running in the background on macOS (launchd)
 
-**The launchd service is beta.** Create the service definition like this:
+Create the service definition like this:
 
 ```sh
 beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist

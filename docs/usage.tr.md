@@ -169,7 +169,7 @@ Bakım aralığı ya `start` ve `end` (`"2026-12-25 02:00"`) ya da `daily_start`
 
 ### macOS'ta arka planda çalıştırma (launchd)
 
-**launchd hizmeti betadır.** Hizmet tanımı şöyle üretilebilir:
+Hizmet tanımı şöyle üretilebilir:
 
 ```sh
 beacon-uptime launchd sites.toml > ~/Library/LaunchAgents/local.beacon-uptime.plist

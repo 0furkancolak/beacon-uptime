@@ -111,7 +111,6 @@ Diğer kanallar `sites.toml` içinde `[[channel]]` ile yazılır. Windows PowerS
 - `connectivity_hosts` yazılmazsa kendi ağınızdaki kesinti, sitelerin kesintisi gibi görünür.
 - Saatler UTC'dir, `utc_offset` yaz saatini izlemez.
 - HTTPS için sistemin değil, programın içindeki kök sertifikalar kullanılır. Özel sertifika yetkilileri için `ca_file` vardır.
-- macOS'taki launchd hizmeti betadır.
 
 Ayrıntılar [tam listededir](docs/usage.tr.md#sınırlar).
 

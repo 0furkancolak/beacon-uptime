@@ -111,7 +111,6 @@ Other channels are set with `[[channel]]` in `sites.toml`. In Windows PowerShell
 - Without `connectivity_hosts`, a failure of your own network looks like an outage of the sites.
 - Times are in UTC, and `utc_offset` does not follow daylight saving time.
 - HTTPS uses built-in root certificates, not those of the system. `ca_file` is there for private authorities.
-- The launchd service on macOS is beta.
 
 The [full list](docs/usage.md#limits) has more details.
 
